@@ -67,6 +67,37 @@ func TestResolveVersionSources(t *testing.T) {
 	}
 }
 
+/*
+cwd 位于仓库子目录时，解析链仍能逐级向上找到根 VERSION（不依赖调用位置）；
+CI 环境 actions/checkout 默认不拉 tag，此路径保证无 tag 也能与 package.json 对齐。
+*/
+func TestResolveVersionWalksUp(t *testing.T) {
+	rootRaw, err := os.ReadFile(filepath.Join("..", "..", "VERSION"))
+	if err != nil {
+		t.Fatalf("读取仓库根 VERSION 失败: %v", err)
+	}
+	want := normalize(string(rootRaw))
+	if want == "" {
+		t.Fatal("仓库根 VERSION 为空")
+	}
+
+	sub, err := os.MkdirTemp(".", "walkup-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(sub)
+
+	oldWD, _ := os.Getwd()
+	if err := os.Chdir(sub); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(oldWD) }()
+
+	if got := ResolveVersion(); got != want {
+		t.Errorf("子目录解析 = %q，期望仓库根 VERSION %q", got, want)
+	}
+}
+
 /* 无任何来源时兜底 0.0.1（临时目录 + 无内嵌 + 注入占位）。 */
 func TestResolveVersionFallback(t *testing.T) {
 	orig := Version

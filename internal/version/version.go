@@ -8,6 +8,7 @@ package version
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 )
@@ -42,10 +43,8 @@ func ResolveVersion(embedded ...string) string {
 			return v
 		}
 	}
-	if data, err := os.ReadFile("VERSION"); err == nil {
-		if v := normalize(string(data)); v != "" {
-			return v
-		}
+	if v := readVersionFile(); v != "" {
+		return v
 	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if mv := normalize(info.Main.Version); mv != "" && mv != "devel" {
@@ -58,6 +57,31 @@ func ResolveVersion(embedded ...string) string {
 		}
 	}
 	return "0.0.1"
+}
+
+/*
+readVersionFile 从当前工作目录起逐级向上查找 VERSION 文件。
+进程 cwd 不保证是仓库根（go test 在包目录、桌面服务由 WebView 启动），
+向上查找使解析不依赖调用位置；找不到或内容无效时返回空串交由后续回退链处理。
+*/
+func readVersionFile() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for {
+		data, err := os.ReadFile(filepath.Join(dir, "VERSION"))
+		if err == nil {
+			if v := normalize(string(data)); v != "" {
+				return v
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 /* normalize 去空白与可选 v 前缀；占位值（空 / dev / unknown / (devel)）视为未注入。 */

@@ -77,6 +77,12 @@ async function main() {
 		env: Object.assign({}, process.env, { ZITIE_SINGLEFILE: '1' })
 	});
 
+	/* vite emptyOutDir:true 连 .gitkeep 一并清空；此处补回占位，
+	 * 保证 //go:embed all:dist 在干净 checkout 与每次构建后都能解析到 dist/。 */
+	fs.mkdirSync(DIST, { recursive: true });
+	var distGitkeep = path.join(DIST, '.gitkeep');
+	if (!fs.existsSync(distGitkeep)) fs.writeFileSync(distGitkeep, '');
+
 	/* 3. 练字版（lite，原位构建） */
 	await buildLite();
 

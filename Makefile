@@ -102,7 +102,9 @@ build: check-env build-frontend
 	mv -f $$tmp_bin $(BIN_DIR)/$(BINARY_NAME)
 	@echo "$(GREEN)[OK]$(RESET) 构建完成: ./$(BIN_DIR)/$(BINARY_NAME)"
 
-build-frontend:
+# 前置 gen-assets：tools/build.js 需复制 build/appicon.png → dist/icon.png，
+# 而该图由脚本生成且 build/ 不入库（本地残留会掩盖缺失，干净环境必须先生成）
+build-frontend: gen-assets
 	@echo "$(BLUE)[INFO]$(RESET) 编译前端静态产物 (离线 vendor 模式)..."
 	@if [ ! -d node_modules ]; then \
 		echo "   $(BLUE)[INFO]$(RESET) 安装前端依赖 (npm install)..."; \

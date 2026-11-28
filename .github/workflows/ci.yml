@@ -1,7 +1,8 @@
 name: CI
 
 # 日常质量闸：master 推送与所有 PR 都跑。
-# release.yml 的 test gate 只在发版 tag 上触发，日常提交需要本 workflow 兜底。
+# 结构对齐 slidev-studio 的契约/发版防线：每个检查独立成具名步骤，
+# GitHub 会将失败标注在具体步骤上（聚合命令 make ci 做不到这一点）。
 on:
   push:
     branches:
@@ -17,14 +18,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: CI Gate (make ci)
+  gate:
+    name: CI Gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 解析链含「git describe --tags」回退：不拉 tag 时开发机/CI 会落到
+          # 硬编码兜底版本（0.0.1），与 VERSION/package.json 脱节导致测试失败。
+          fetch-tags: true
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -39,8 +44,36 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
-      # make ci = fmt + lint(vet 含三平台交叉) + check-contract(typegen 契约)
-      #   + go test -race ./... + npm build + npm test(全量含 axe/e2e/smoke)。
-      # 以 Makefile 为单一真相源，与 release.yml 的 gate 等价，避免双份步骤漂移。
-      - name: Run make ci
-        run: make ci
+      # 命令与 Makefile 各目标一一对应（fmt 除外：CI 只检查不写盘，
+      # 前端段与 release.yml 的发版 gate 保持同一套已验证命令）。
+
+      - name: Check Go formatting (gofmt)
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "[ERROR] 以下 Go 文件未通过 gofmt 格式化："
+            echo "$unformatted"
+            exit 1
+          fi
+          echo "[OK] 所有 Go 文件均符合 gofmt 规范"
+
+      - name: Run Go static analysis (go vet)
+        run: go vet ./...
+
+      - name: Check generated contract (typegen -check)
+        run: go run ./cmd/typegen -check
+
+      - name: Run backend tests (race detector)
+        run: go test -race -count=1 ./...
+
+      # tools/build.js 会复制 build/appicon.png → dist/icon.png，而 build/ 不入库、
+      # 图标由代码生成；缺失时构建即失败（goreleaser hooks 与 Makefile build-frontend
+      # 均已内置同一步骤）。
+      - name: Generate brand assets (appicon / app.ico / app.manifest)
+        run: make gen-assets
+
+      - name: Install frontend deps & build & test
+        run: |
+          npm ci
+          npm run build
+          npm test

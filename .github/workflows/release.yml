@@ -66,6 +66,12 @@ jobs:
       - name: Run backend tests (race detector)
         run: go test -race ./...
 
+      # tools/build.js 会复制 build/appicon.png → dist/icon.png，而 build/ 不入库、
+      # 图标由代码生成；缺失时构建即失败（goreleaser hooks 与 Makefile build-frontend
+      # 均已内置同一步骤）。
+      - name: Generate brand assets (appicon / app.ico / app.manifest)
+        run: make gen-assets
+
       - name: Install frontend deps & run full tests
         # 先 build：smoke.test.mjs 是「构建后产物检查」（dist/ 静态完整性 + headless 直开），
         # 且 tools/build.js 的 lite 双份产物一致性断言只在构建时触发
