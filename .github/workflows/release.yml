@@ -128,6 +128,25 @@ jobs:
         # before hooks 会跑 npm run build（tools/build-lite.js 需要 esbuild）
         run: npm ci
 
+      # release 重跑（workflow_dispatch / tag 重打）时 GitHub 对同名资产返回
+      # 422 already_exists；replace_existing_artifacts 的删-重传在当前 runner
+      # 版本未观察到效果，故发布前先清空既有资产（release 不存在则自动跳过）。
+      - name: Remove conflicting release assets (rerun support)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          assets="$(gh api "/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.assets[] | [.id, .name] | @tsv' 2>/dev/null || true)"
+          if [ -z "${assets}" ]; then
+            echo "[cleanup] release ${TAG_NAME} 无既有资产，跳过"
+            exit 0
+          fi
+          while IFS=$'\t' read -r id name; do
+            [ -n "${id}" ] || continue
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" >/dev/null
+            echo "[cleanup] 已删除旧资产：${name}"
+          done <<< "${assets}"
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:
