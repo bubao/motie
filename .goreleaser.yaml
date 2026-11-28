@@ -22,9 +22,11 @@ dist: .goreleaser-dist
 # 重新编译前端（embed 源）、生成品牌资产、Windows PE 资源与 Linux 图标
 before:
   hooks:
+    # tools/build.js 需复制 build/appicon.png → dist/icon.png：资产生成必须先于构建
+    # （本地工作区残留图标长期掩盖了该顺序错误，干净环境构建即 ENOENT）
+    - go run ./scripts/gen-assets.go
     - npm run vendor
     - npm run build -- --vendor
-    - go run ./scripts/gen-assets.go
     - ./scripts/gen-windows-resources.sh
     - ./scripts/gen-linux-icons.sh
 
