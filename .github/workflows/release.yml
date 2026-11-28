@@ -215,8 +215,92 @@ jobs:
           gh release upload "${TAG_NAME}" "${files[@]}" --clobber
 
 # ============================================================================
-# 说明：macOS 产物（Motie.app 的 zip / dmg）不在此 CI 构建——
-#       ad-hoc 签名、分架构 DMG 由本机 `scripts/package.sh macos` 产出后
-#       手动上传；若后续配置签名证书 Secret，可参照 slidev 工程增加
-#       macos-app job（配置 APPLE_* Secret 后自动签名公证）。
+# macOS 应用：macOS runner 上按 arm64 / amd64 分别构建 .app.zip + .dmg。
+# 未配置 Apple 签名凭据时为 ad-hoc 签名（与本地分发口径一致）；
+# 配置 APPLE_CERTIFICATE / APPLE_NOTARIZE_* Secret 后自动签名公证
+# （打包器已消费这些变量：Developer ID → notarytool → stapler）。
 # ============================================================================
+  macos-app:
+    name: macOS Apps (arm64 / amd64)
+    runs-on: macos-latest
+    needs: goreleaser
+
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_KEYCHAIN_PASSWORD: ${{ github.run_id }}_${{ github.run_attempt }}
+      APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+      APPLE_NOTARIZE_EMAIL: ${{ secrets.APPLE_NOTARIZE_EMAIL }}
+      APPLE_NOTARIZE_PASSWORD: ${{ secrets.APPLE_NOTARIZE_PASSWORD }}
+      APPLE_NOTARIZE_TEAM_ID: ${{ secrets.APPLE_NOTARIZE_TEAM_ID }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Resolve version env
+        run: echo "VERSION=${TAG_NAME#v}" >> "$GITHUB_ENV"
+
+      # 导入签名证书（若配置了 Secret），随后 make app-macos 双架构构建
+      # （内部：check-env → build-frontend-force → generate → gen-assets → packager --target=macos）
+      - name: Build macOS apps (arm64 / amd64)
+        run: |
+          set -euo pipefail
+          if [ -n "${APPLE_CERTIFICATE}" ]; then
+            echo "[macos-app] 导入签名证书到临时钥匙串 ..."
+            mkdir -p "$HOME/.build-keychain"
+            echo -n "${APPLE_CERTIFICATE}" | base64 --decode > certificate.p12
+            KEYCHAIN="$HOME/.build-keychain/build.keychain-db"
+            security create-keychain -p "${APPLE_KEYCHAIN_PASSWORD}" "${KEYCHAIN}"
+            security default-keychain -s "${KEYCHAIN}"
+            security unlock-keychain -p "${APPLE_KEYCHAIN_PASSWORD}" "${KEYCHAIN}"
+            security import certificate.p12 -k "${KEYCHAIN}" -P "${APPLE_CERTIFICATE_PASSWORD}" -T /usr/bin/codesign -T /usr/bin/security
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${APPLE_KEYCHAIN_PASSWORD}" "${KEYCHAIN}" >/dev/null
+            echo "[macos-app] 可用签名身份:"
+            security find-identity -v -p codesigning "${KEYCHAIN}" || true
+          else
+            echo "[macos-app] 未配置 APPLE_CERTIFICATE，使用 ad-hoc 签名（后期可配置 Secret 自动签名公证）"
+          fi
+          make app-macos
+
+      # 产物完整性校验：逐架构解压 zip，检查二进制与签名封条
+      - name: Verify archives & generate checksums
+        run: |
+          set -euo pipefail
+          for ZIP in "dist-desktop/Motie-${VERSION}-macOS-"*.zip; do
+            test -s "${ZIP}" || continue
+            TMP="$(mktemp -d)"
+            unzip -q "${ZIP}" -d "${TMP}"
+            APP="${TMP}/Motie.app"
+            test -s "${APP}/Contents/MacOS/motie" || { echo "[ERROR] $(basename "${ZIP}") 缺失后端二进制"; exit 1; }
+            codesign --verify --deep --strict "${APP}" || { echo "[ERROR] $(basename "${ZIP}") codesign 校验失败"; exit 1; }
+            echo "[macos-app] 校验通过: $(basename "${ZIP}")"
+            rm -rf "${TMP}"
+          done
+          cd dist-desktop
+          rm -f checksums-macos.txt
+          sha256sum Motie-*.dmg Motie-*-macOS-*.zip > checksums-macos.txt
+          echo "[macos-app] SHA256 校验清单:"
+          cat checksums-macos.txt
+
+      - name: Upload macOS assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${TAG_NAME}" dist-desktop/*.dmg dist-desktop/Motie-*-macOS-*.zip dist-desktop/checksums-macos.txt --clobber
