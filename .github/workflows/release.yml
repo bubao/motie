@@ -133,7 +133,9 @@ jobs:
         with:
           distribution: goreleaser
           version: '~> v2'
-          args: release --clean
+          # --clobber：release 重跑（workflow_dispatch / tag 重打）时覆盖同名资产，
+          # 否则 GitHub API 对已存在 asset 返回 422 already_exists
+          args: release --clean --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
