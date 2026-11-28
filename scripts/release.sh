@@ -148,8 +148,21 @@ write_version_files() {
         p.version = '${TARGET_RAW_VER}';
         fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
     " || err "同步 package.json 失败（检查 Node 环境与写权限）"
+    # package-lock 顶层与 packages[""].version 须与 package.json 对齐，否则 npm ci
+    # 语义上三者版本脱节。本仓库 lock 为 tab 缩进，故定点替换两处而不整体重排
+    # （npm install --package-lock-only 会把全文改成 2 空格，产生大面积无意义 diff）。
+    node -e "
+        const fs = require('fs');
+        let s = fs.readFileSync('package-lock.json', 'utf8');
+        const ver = '${TARGET_RAW_VER}';
+        const pkgIdx = s.indexOf('\"packages\"');
+        if (pkgIdx < 0) throw new Error('package-lock.json 结构异常（缺 packages 段）');
+        const head = s.slice(0, pkgIdx).replace(/(\"version\": \")[^\"]*(\")/, '\$1' + ver + '\$2');
+        const tail = s.slice(pkgIdx).replace(/(\"version\": \")[^\"]*(\")/, '\$1' + ver + '\$2');
+        fs.writeFileSync('package-lock.json', head + tail);
+    " || err "同步 package-lock.json 失败"
     ok "已写入 VERSION -> ${TARGET_RAW_VER}"
-    ok "已同步 package.json version -> ${TARGET_RAW_VER}"
+    ok "已同步 package.json / package-lock.json version -> ${TARGET_RAW_VER}"
 }
 
 if [[ "$COMMIT" == true ]]; then

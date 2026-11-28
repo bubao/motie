@@ -200,14 +200,19 @@ jobs:
         run: |
           set -euo pipefail
           cd dist-desktop
-          rm -f checksums-windows.txt
-          sha256sum motie-*-windows-*.exe > checksums-windows.txt
+          echo "[diag] dist-desktop 内容："
+          ls -la
+          # NSIS 不可用 / 编译降级时 setup.exe 会缺席：对实际存在的产物逐一签名并上传
+          : > checksums-windows.txt
+          for f in motie-${TAG_NAME#v}-windows-*; do
+            [ -f "$f" ] && sha256sum "$f" >> checksums-windows.txt || true
+          done
           cat checksums-windows.txt
-          gh release upload "${TAG_NAME}" \
-            motie-${TAG_NAME#v}-windows-amd64.exe \
-            motie-${TAG_NAME#v}-windows-amd64-setup.exe \
-            motie-${TAG_NAME#v}-windows-amd64-portable.zip \
-            checksums-windows.txt --clobber
+          files=(checksums-windows.txt)
+          for f in motie-${TAG_NAME#v}-windows-amd64.exe motie-${TAG_NAME#v}-windows-amd64-setup.exe motie-${TAG_NAME#v}-windows-amd64-portable.zip; do
+            if [ -f "$f" ]; then files+=("$f"); else echo "[warn] 跳过缺失产物：$f"; fi
+          done
+          gh release upload "${TAG_NAME}" "${files[@]}" --clobber
 
 # ============================================================================
 # 说明：macOS 产物（Motie.app 的 zip / dmg）不在此 CI 构建——
