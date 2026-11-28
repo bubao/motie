@@ -184,6 +184,9 @@ jobs:
 
       - name: Build frontend (offline vendor)
         run: |
+          # tools/build.js 复制 build/appicon.png → dist/icon.png：该图代码化生成、
+          # 不入库，必须先于构建产出（与 goreleaser hooks / Makefile 口径一致）
+          make gen-assets
           npm ci
           npm run vendor
           npm run build -- --vendor
