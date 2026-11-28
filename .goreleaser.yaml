@@ -143,6 +143,9 @@ changelog:
       - "^refactor:"
 
 release:
+  # release 重跑（workflow_dispatch / tag 重打）时对同名资产先删后传，
+  # 规避 GitHub API 422 already_exists 直接失败
+  replace_existing_artifacts: true
   github:
     owner: bubao
   draft: false
