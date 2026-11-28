@@ -156,6 +156,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	background: var(--sheet);
 	border-right: 1px solid var(--line);
 	overflow: auto;
+	transition: flex-basis .18s ease, width .18s ease, padding .18s ease;
 }
 
 .rp-rail-item {
@@ -195,9 +196,71 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	white-space: nowrap;
 }
 
+/* rail 顶部折叠/展开钮：纯图标 + 悬停提示 */
+.rp-rail-fold {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 22px;
+	margin-bottom: 4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-md);
+	line-height: 1;
+	color: var(--ink-faint);
+}
+
+.rp-rail-fold:hover {
+	color: var(--cinnabar);
+}
+
+/* 折叠态：18px 细条，仅留图标；当前项以左侧指示条标记 */
+.rp-rail.is-collapsed {
+	flex: 0 0 18px;
+	width: 18px;
+	padding: 4px 0;
+	gap: 0;
+}
+
+.rp-rail.is-collapsed .rp-rail-spacer {
+	display: none;
+}
+
+.rp-rail.is-collapsed .rp-rail-item {
+	position: relative;
+	padding: 7px 0;
+	border: 0;
+	border-radius: 0;
+}
+
+.rp-rail.is-collapsed .rp-rail-name {
+	display: none;
+}
+
+.rp-rail.is-collapsed .rp-rail-item.is-current {
+	background: none;
+	border-color: transparent;
+}
+
+.rp-rail.is-collapsed .rp-rail-item.is-current::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 3px;
+	height: 18px;
+	border-radius: 0 2px 2px 0;
+	background: var(--cinnabar);
+}
+
 /* 更多：rail 底部次级入口（关于 / 设置导入导出） */
 .rp-rail-more {
-	color: var(--ink-faint);
+	color: var(--ink-soft);
 }
 
 .rp-panel {
@@ -379,6 +442,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	border-radius: 6px;
 	background: var(--sheet);
 	cursor: pointer;
+	/* button UA 样式不继承字体，需显式声明，否则文字回退系统默认体 */
+	font: inherit;
 	font-size: var(--fs-xs);
 	color: var(--ink);
 }
@@ -524,6 +589,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	border-radius: 6px;
 	background: var(--sheet);
 	cursor: pointer;
+	font: inherit;
 	font-size: var(--fs-xs);
 	line-height: 1.2;
 	color: var(--ink);
@@ -561,6 +627,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	border-radius: 999px;
 	background: var(--sheet);
 	cursor: pointer;
+	font: inherit;
 	font-size: var(--fs-sm);
 	color: var(--ink);
 }
@@ -701,6 +768,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-fold > summary {
 	padding: 8px 10px;
 	cursor: pointer;
+	font: inherit;
 	font-size: var(--fs-md);
 	color: var(--ink);
 	list-style: none;
@@ -905,6 +973,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-input:focus-visible,
 .rp-textarea:focus-visible,
 .rp-rail-item:focus-visible,
+.rp-rail-fold:focus-visible,
 .rp-panel-close:focus-visible,
 .rp-fold>summary:focus-visible,
 .rp-tpl button:focus-visible,
@@ -1403,12 +1472,37 @@ html[data-theme="dark"] .rp-theme button.is-active {
 		flex: 0 0 44px;
 	}
 
-	.rp-rail {
+	.rp-rail,
+	.rp-rail.is-collapsed {
 		position: relative;
 		z-index: 26;
 		flex: 0 0 44px;
 		width: 44px;
 		padding: 8px 4px;
+		gap: 2px;
+	}
+
+	/* 窄屏抽屉模式下折叠态不生效：隐藏折叠钮，恢复「更多」可见布局 */
+	.rp-rail-fold {
+		display: none;
+	}
+
+	.rp-rail.is-collapsed .rp-rail-spacer {
+		display: block;
+	}
+
+	.rp-rail.is-collapsed .rp-rail-item {
+		padding: 8px 2px;
+		border: 1px solid transparent;
+	}
+
+	.rp-rail.is-collapsed .rp-rail-item.is-current {
+		background: var(--ui-active-warm);
+		border-color: rgba(176, 58, 44, .28);
+	}
+
+	.rp-rail.is-collapsed .rp-rail-item.is-current::before {
+		display: none;
 	}
 
 	.rp-rail-name {

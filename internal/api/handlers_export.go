@@ -11,20 +11,7 @@ import (
 	"motie/internal/pdf"
 )
 
-/* ---------- 导出：Kindle 单文件复制 + PDF 组装（multipart 页面图像） ---------- */
-
-func (s *Server) handleKindlePut(w http.ResponseWriter, r *http.Request) {
-	if s.deps.Kindle == nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "kindle export unavailable"})
-		return
-	}
-	path, err := s.deps.Kindle.Export()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"ok": "true", "path": path})
-}
+/* ---------- 导出：PDF 组装（multipart 页面图像） ---------- */
 
 /*
 handlePDFBuild：multipart 上传（POST /api/pdf/build）。

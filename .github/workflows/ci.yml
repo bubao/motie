@@ -1,0 +1,46 @@
+name: CI
+
+# 日常质量闸：master 推送与所有 PR 都跑。
+# release.yml 的 test gate 只在发版 tag 上触发，日常提交需要本 workflow 兜底。
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: CI Gate (make ci)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # make ci = fmt + lint(vet 含三平台交叉) + check-contract(typegen 契约)
+      #   + go test -race ./... + npm build + npm test(全量含 axe/e2e/smoke)。
+      # 以 Makefile 为单一真相源，与 release.yml 的 gate 等价，避免双份步骤漂移。
+      - name: Run make ci
+        run: make ci

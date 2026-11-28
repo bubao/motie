@@ -111,12 +111,6 @@ describe('ipc/client：fonts / presets / kindle（mock）', function () {
 		await expect(client.deletePreset('钢笔')).rejects.toBeInstanceOf(ApiError);
 	});
 
-	it('导出 Kindle 版返回落盘路径', async function () {
-		const client = createClient(new MockTransport());
-		const path = await client.exportKindle();
-		expect(path).toContain('墨帖-lite.html');
-	});
-
 	it('createClient 默认选 mock（无桌面标记）', function () {
 		const client = createClient();
 		expect(client.transport.kind).toBe('mock');

@@ -42,7 +42,10 @@ builds:
     ldflags:
       - -s -w
       - -H=windowsgui
+      # 键集合单一真相源为 internal/buildinfo.XKeys（main.* 与 version.* 成对同值）
       - -X main.Version={{ .Version }}
+      - -X main.GitCommit={{ .FullCommit }}
+      - -X main.BuildDate={{ .Date }}
       - -X motie/internal/version.Version={{ .Version }}
       - -X motie/internal/version.GitCommit={{ .FullCommit }}
       - -X motie/internal/version.BuildDate={{ .Date }}
@@ -60,7 +63,10 @@ builds:
       - CGO_ENABLED=0
     ldflags:
       - -s -w
+      # 键集合单一真相源为 internal/buildinfo.XKeys（main.* 与 version.* 成对同值）
       - -X main.Version={{ .Version }}
+      - -X main.GitCommit={{ .FullCommit }}
+      - -X main.BuildDate={{ .Date }}
       - -X motie/internal/version.Version={{ .Version }}
       - -X motie/internal/version.GitCommit={{ .FullCommit }}
       - -X motie/internal/version.BuildDate={{ .Date }}
@@ -132,6 +138,7 @@ changelog:
       - "^test:"
       - "^chore:"
       - "^ci:"
+      - "^refactor:"
 
 release:
   github:

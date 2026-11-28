@@ -15,20 +15,24 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"motie/internal/app"
+	"motie/internal/changelog"
 	"motie/internal/version"
 )
 
 //go:embed all:dist
 var distFS embed.FS
 
-//go:embed all:lite
-var liteFS embed.FS
-
 //go:embed VERSION
 var embeddedVersion string
+
+// embeddedChangelog 供 `motie changelog` 子命令在分发副本（无仓库文件）下回退读取。
+//
+//go:embed CHANGELOG.md
+var embeddedChangelog string
 
 /* 动态构建信息，编译时可通过 -ldflags 覆盖注入（-X main.Version=v0.0.2）。 */
 var (
@@ -45,6 +49,8 @@ func init() {
 	version.Version = Version
 	version.GitCommit = GitCommit
 	version.BuildDate = BuildDate
+
+	changelog.SetSource(embeddedChangelog)
 }
 
 func main() {
@@ -57,6 +63,12 @@ func main() {
 func run() error {
 	/* Windows GUI 子系统下重指标准流到父终端，保证日志可见（非 Windows 为空操作）。 */
 	attachParentConsole()
+
+	/* CLI 子命令（changelog / history）：打印版本历史后退出，不启动服务。 */
+	if name := firstPositionalArg(); name == "changelog" || name == "history" {
+		changelog.Print(Version)
+		return nil
+	}
 
 	port := flag.Int("port", 0, "监听端口（默认取配置，再回退 39130）")
 	bind := flag.String("bind", "", "监听地址（默认取配置 127.0.0.1）")
@@ -71,11 +83,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("内嵌前端产物缺失（先 npm run build）：%w", err)
 	}
-	liteSub, err := fs.Sub(liteFS, "lite")
-	if err != nil {
-		return fmt.Errorf("内嵌 lite 版本缺失：%w", err)
-	}
-	a, err := app.New(app.Options{WebFS: sub, LiteFS: liteSub, Version: Version})
+	a, err := app.New(app.Options{WebFS: sub, Version: Version})
 	if err != nil {
 		return err
 	}
@@ -128,6 +136,17 @@ func watchExit(proc *windowProc, cancel context.CancelFunc) {
 			cancel()
 		}
 	}()
+}
+
+/* firstPositionalArg 返回首个非 flag 参数（用于识别 changelog / history 子命令）。 */
+func firstPositionalArg() string {
+	for _, arg := range os.Args[1:] {
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		return arg
+	}
+	return ""
 }
 
 func effectiveBind(flagBind string, a *app.App) string {

@@ -2,12 +2,12 @@
 # 墨帖 motie — 自动化构建 & 发版
 # =============================================================================
 
-.PHONY: all help \
-        build build-frontend test test-backend test-frontend \
+.PHONY: all help check-env \
+        build build-frontend build-frontend-force test test-backend test-frontend \
         lint fmt generate check-contract \
-        run dist clean version ci release release-check \
+        run dist clean version ci release release-commit release-check \
         gen-assets gen-resources gen-windows-resources gen-linux-icons swift-ui \
-        package app-macos app-windows app-linux \
+        package app app-macos app-windows app-linux \
         native-linux native-windows \
         goreleaser goreleaser-snapshot
 
@@ -18,9 +18,9 @@ VERSION     ?= $(shell (cat VERSION 2>/dev/null || git describe --tags --abbrev=
 GIT_COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
 BUILD_DATE  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 # main.* 与 internal/version.* 双包同注入，保证启动日志 / REST 元信息 / updater 口径一致
-LDFLAGS     := -s -w \
-               -X main.Version=$(VERSION) -X main.GitCommit=$(GIT_COMMIT) -X main.BuildDate=$(BUILD_DATE) \
-               -X motie/internal/version.Version=$(VERSION) -X motie/internal/version.GitCommit=$(GIT_COMMIT) -X motie/internal/version.BuildDate=$(BUILD_DATE)
+# 版本注入键集合单一真相源为 internal/buildinfo.XKeys；由 cmd/buildldflags 统一生成，
+# Makefile、cmd/packager 与打包脚本共用，杜绝多处手工拼装漂移。
+LDFLAGS      := $(shell go run ./cmd/buildldflags -version "$(VERSION)" -commit "$(GIT_COMMIT)" -date "$(BUILD_DATE)")
 
 BLUE    := \033[0;34m
 GREEN   := \033[0;32m
@@ -28,6 +28,20 @@ YELLOW  := \033[0;33m
 RED     := \033[0;31m
 CYAN    := \033[0;36m
 RESET   := \033[0m
+
+# -----------------------------------------------------------------------------
+# 环境检查（与 go.mod / 构建工具链对齐）
+# -----------------------------------------------------------------------------
+
+check-env:
+	@command -v go >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 Go 编译器（要求 >= 1.27，与 go.mod 同步）"; exit 1)
+	@GO_MINOR=$$(go version | sed 's/go version go//' | cut -d. -f2); \
+	if [ "$$GO_MINOR" -lt 27 ]; then \
+		echo "$(RED)[ERROR]$(RESET) 当前 Go 版本 ($$(go version)) 过低，要求 >= 1.27（与 go.mod 同步）"; exit 1; \
+	fi
+	@command -v node >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 Node.js"; exit 1)
+	@command -v npm >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 npm"; exit 1)
+	@echo "$(GREEN)[OK]$(RESET) 开发环境就绪: Go $$(go version | awk '{print $$3}'), Node $$(node -v), npm $$(npm --version)"
 
 all: build
 
@@ -38,8 +52,10 @@ help:
 	@echo "  $(GREEN)[开发]$(RESET)"
 	@echo "    make build            构建二进制到 bin/（前端变动自动重新打包）"
 	@echo "    make build-frontend   仅构建前端静态产物"
+	@echo "    make build-frontend-force  清空后全新全量编译（打包前防陈旧 embed）"
 	@echo "    make run              构建并启动桌面应用"
 	@echo ""
+	@echo "    make check-env        检查开发环境（Go / Node / npm）"
 	@echo "  $(GREEN)[质量]$(RESET)"
 	@echo "    make test             全量测试（Go -race + 前端 vitest）"
 	@echo "    make test-backend     仅 Go 测试"
@@ -50,16 +66,19 @@ help:
 	@echo "    make check-contract   校验契约无漂移"
 	@echo ""
 	@echo "  $(GREEN)[打包发版]$(RESET)"
+	@echo "    make gen-assets       仅生成品牌资产（appicon.png / app.ico / app.manifest）"
 	@echo "    make gen-resources    生成全部打包资源（品牌资产 / Windows syso / Linux 图标）"
 	@echo "    make native-linux     构建 Linux 原生壳 build/motie-shell（需目标机 GTK3 + WebKit2GTK）"
 	@echo "    make native-windows   构建 Windows 原生壳 build/motie-shell.exe（需目标机 .NET 8 SDK）"
+	@echo "    make app              生成本机调试 .app（dist-desktop/Motie.app，跳过 DMG/公证）"
 	@echo "    make app-macos        打包 macOS（Motie.app zip + dmg，分架构）"
 	@echo "    make app-windows      打包 Windows（GUI exe + 便携 zip + NSIS 安装器）"
-	@echo "    make app-linux        打包 Linux 二进制（amd64/arm64）"
+	@echo "    make app-linux        打包 Linux 二进制（amd64/arm64；Linux 宿主附 AppImage）"
 	@echo "    make package          本机可打包的全部目标（macOS 本机 + Windows + Linux）"
 	@echo "    make goreleaser-snapshot  快照打包（不发布，产物 .goreleaser-dist/）"
 	@echo "    make goreleaser       正式发版（需已打 tag）"
 	@echo "    make release          发版向导（默认 dry-run；真实发布: make release ARGS=--commit）"
+	@echo "    make release-commit   同 release 但默认带 --commit（写盘 / 提交 / 打 tag 前仍需确认）"
 	@echo ""
 	@echo "  $(GREEN)[其他]$(RESET)"
 	@echo "    make dist             交叉编译三平台二进制到 $(DIST_DIR)/"
@@ -73,7 +92,7 @@ help:
 # 构建
 # -----------------------------------------------------------------------------
 
-build: build-frontend
+build: check-env build-frontend
 	@mkdir -p $(BIN_DIR)
 	@tmp_bin=$$(mktemp "/tmp/motie_bin.XXXXXX"); \
 	go build -ldflags="$(LDFLAGS)" -o $$tmp_bin .; \
@@ -98,8 +117,14 @@ build-frontend:
 	@test -s lite/index.html || (echo "$(RED)[ERROR]$(RESET) lite 产物 lite/index.html 缺失！"; exit 1)
 	@test -s dist/vendor/hanzi-writer.min.js || (echo "$(RED)[ERROR]$(RESET) 离线资源 dist/vendor/ 缺失！"; exit 1)
 
+# 全新全量编译：先清空 embed 产物再重建，杜绝旧 chunk / 旧 vendor 混入分发包
+build-frontend-force:
+	@echo "$(BLUE)[INFO]$(RESET) 清空前端产物后全新构建..."
+	@rm -rf dist lite
+	@$(MAKE) --no-print-directory build-frontend
+
 run: build
-	@./$(BIN_DIR)/$(BINARY_NAME)
+	@MOTIE_NO_WINDOW=$${MOTIE_NO_WINDOW:-} ./$(BIN_DIR)/$(BINARY_NAME)
 
 # -----------------------------------------------------------------------------
 # 质量
@@ -164,19 +189,25 @@ native-windows:
 # 打包发版
 # -----------------------------------------------------------------------------
 
-package: build-frontend
-	@./scripts/package.sh all $(VERSION)
+# 打包主干由 cmd/packager 承载（版本注入键集合见 internal/buildinfo）；
+# 前置 build-frontend-force 全新全量编译后再复用，保证 embed 与分发包同源。
+package: check-env build-frontend-force generate gen-assets
+	@go run ./cmd/packager --target=all --skip-frontend
 
-app-macos: build-frontend
-	@./scripts/package.sh macos $(VERSION) all
+app-macos: check-env build-frontend-force generate gen-assets
+	@go run ./cmd/packager --target=macos --skip-frontend
 
-app-windows: build-frontend
-	@./scripts/package.sh windows $(VERSION)
+app-windows: check-env build-frontend-force generate gen-assets
+	@go run ./cmd/packager --target=windows --skip-frontend
 
-app-linux: build-frontend
-	@./scripts/package.sh linux $(VERSION)
+app-linux: check-env build-frontend-force generate gen-resources
+	@go run ./cmd/packager --target=linux --skip-frontend
 
-goreleaser-snapshot: build-frontend generate
+# 本机调试 .app：跳过 DMG / zip / 公证，直接产出 dist-desktop/Motie.app
+app: check-env build-frontend generate gen-assets
+	@go run ./cmd/packager --target=macos --debug --skip-frontend
+
+goreleaser-snapshot: check-env build-frontend generate
 	@command -v goreleaser >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 goreleaser: https://goreleaser.com/install/"; exit 1)
 	@goreleaser release --clean --snapshot
 	@rm -f motie_windows_*.syso
@@ -186,7 +217,11 @@ goreleaser-snapshot: build-frontend generate
 release:
 	@bash scripts/release.sh $(ARGS)
 
-goreleaser: build-frontend generate
+# release 的显式提交入口：写 VERSION / package.json、提交并打 tag 前仍需在向导中确认
+release-commit:
+	@bash scripts/release.sh --commit
+
+goreleaser: check-env build-frontend generate
 	@command -v goreleaser >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 goreleaser: https://goreleaser.com/install/"; exit 1)
 	@goreleaser release --clean
 	@rm -f motie_windows_*.syso
@@ -195,8 +230,9 @@ goreleaser: build-frontend generate
 # 交叉编译（快速验证）
 # -----------------------------------------------------------------------------
 
-dist: build-frontend gen-resources
+dist: check-env build-frontend gen-resources
 	@mkdir -p $(DIST_DIR)
+	@rm -f $(DIST_DIR)/motie-*
 	@CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="$(LDFLAGS) -H=windowsgui" -o $(DIST_DIR)/motie-$(VERSION)-windows-amd64.exe .
 	@rm -f motie_windows_*.syso
 	@CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o $(DIST_DIR)/motie-$(VERSION)-linux-amd64 .
@@ -223,6 +259,6 @@ release-check: ci goreleaser-snapshot
 # -----------------------------------------------------------------------------
 
 clean:
-	@rm -rf $(BIN_DIR) $(DIST_DIR) build
+	@rm -rf $(BIN_DIR) $(DIST_DIR) build .goreleaser-dist
 	@rm -f motie_windows_*.syso
 	@echo "$(GREEN)[OK]$(RESET) 构建产物已清理"

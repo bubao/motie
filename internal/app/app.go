@@ -14,7 +14,6 @@ import (
 	"motie/internal/domain"
 	"motie/internal/files"
 	"motie/internal/fonts"
-	"motie/internal/kindle"
 	"motie/internal/library"
 	"motie/internal/pdf"
 	"motie/internal/version"
@@ -23,9 +22,8 @@ import (
 
 type Options struct {
 	WebFS        fs.FS // //go:embed dist
-	LiteFS       fs.FS // //go:embed lite（导出 Kindle 版用，可 nil）
 	Version      string
-	ExportDir    string   // PDF / Kindle 落盘目录（空 → 配置目录/pdf、配置目录/export）
+	ExportDir    string   // PDF 落盘目录（空 → 配置目录/pdf）
 	RecentsAt    string   // 最近文件列表路径（空 → 配置目录/recents.json）
 	LibraryAt    string   // 字帖索引库路径（空 → 配置目录/library/motie.db）
 	FontsSysDirs []string // 系统字体扫描目录（空 → fonts.SystemFontDirs()，非 darwin 为空）
@@ -61,7 +59,6 @@ type App struct {
 	PDF     *pdf.Service
 	Fonts   *fonts.Service
 	Presets *workspace.PresetService
-	Kindle  *kindle.Service
 	Library *library.Store
 	Server  *api.Server
 
@@ -144,7 +141,6 @@ func New(opts Options) (*App, error) {
 		PDF:     pdf.New(exportDir),
 		Fonts:   fonts.New(filepath.Join(base, "fonts"), filepath.Join(base, "fonts", "index.json"), sysDirs),
 		Presets: workspace.NewPresetService(presetsAt),
-		Kindle:  kindle.New(opts.LiteFS, filepath.Join(base, "export")),
 		Library: lib,
 	}
 	a.Server = api.New(api.Deps{
@@ -153,7 +149,6 @@ func New(opts Options) (*App, error) {
 		PDF:     a.PDF,
 		Fonts:   a.Fonts,
 		Presets: a.Presets,
-		Kindle:  a.Kindle,
 		Library: a.Library,
 		Update:  api.NewUpdater(api.UpdateRepo, opts.Version),
 		WebFS:   opts.WebFS,

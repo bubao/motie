@@ -126,8 +126,8 @@ const MARGIN_KEYS = [['top', '上'], ['bottom', '下'], ['left', '左'], ['right
 /* rail 图标：24×24 线性图标，stroke 跟随 currentColor */
 function RailIcon({ d }) {
 	return (
-		<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"
-			strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+		<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor"
+			strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 			{d}
 		</svg>
 	);
@@ -1438,6 +1438,10 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	const dispatch = useDispatch();
 	const schema = ConfigSchema;
 	const [page, setPage] = useState('content');
+	/* rail 折叠态（U3）：宽屏收起为细条仅留图标，跨会话记忆；窄屏强制不生效 */
+	const [railCollapsed, setRailCollapsed] = useState(function () {
+		try { return window.localStorage.getItem('zitie.rail-collapsed') === '1'; } catch (e) { return false; }
+	});
 	const contentRef = useRef(null);
 	/* 窄屏抽屉（P1-4）：≤720px 时面板为覆盖式抽屉，rail 图标条常驻 */
 	const [isNarrow, setIsNarrow] = useState(function () {
@@ -1445,8 +1449,6 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	});
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const triggerRef = useRef(null);
-	/* 导出 Kindle 版（桌面端）进行中态，避免重复点击 */
-	const [kindleBusy, setKindleBusy] = useState(false);
 	/* 分享二维码浮层（D4）：{ url, chars, matrix }；null=关闭 */
 	const [shareQr, setShareQr] = useState(null);
 	const shareQrCanvasRef = useRef(null);
@@ -1502,6 +1504,14 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 		triggerRef.current = trigger;
 		setPage(key);
 		if (isNarrow) setDrawerOpen(true);
+	}
+
+	function toggleRail() {
+		setRailCollapsed(function (prev) {
+			var next = !prev;
+			try { window.localStorage.setItem('zitie.rail-collapsed', next ? '1' : '0'); } catch (e) { /* 存储不可用：仅本次生效 */ }
+			return next;
+		});
 	}
 
 	/* 每行格数上限 = 当前纸张 / 格子大小可容纳的列数（与 pageLayout 联约束一致，T0.5）。
@@ -1604,21 +1614,6 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 		return function () { document.removeEventListener('keydown', onKeyDown); };
 	}, []);
 
-	/* 导出 Kindle 版（桌面端）：内核把内置 lite 单文件复制到 export/，返回绝对路径 */
-	function onExportKindle() {
-		if (kindleBusy) return;
-		setKindleBusy(true);
-		sharedClient().exportKindle()
-			.then(function (path) {
-				setKindleBusy(false);
-				dispatch(pushToast({ type: 'success', text: path ? '已导出 Kindle 版：' + path : '已导出 Kindle 版。' }));
-			})
-			.catch(function (e) {
-				setKindleBusy(false);
-				dispatch(pushToast({ type: 'error', text: '导出 Kindle 版失败：' + ((e && e.message) || '内核不可达') }));
-			});
-	}
-
 	var gridSizeLabel = contentStats.gridMm.toFixed(1) + ' mm';
 	var rowGapMmLabel = layoutForStats.gapMm.toFixed(1) + ' mm';
 	var ratioLabel = config.GridRatio > 0 ? '×' + (config.GridRatio / 100).toFixed(2) : '自动';
@@ -1667,7 +1662,17 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 
 	return (
 		<div className="rp-shell no-print">
-			<nav className="rp-rail" aria-label="功能分类">
+			<nav className={'rp-rail' + (railCollapsed ? ' is-collapsed' : '')} aria-label="功能分类">
+				<button
+					type="button"
+					className="rp-rail-fold"
+					title={railCollapsed ? '展开侧栏' : '收起侧栏'}
+					aria-label={railCollapsed ? '展开侧栏' : '收起侧栏'}
+					aria-expanded={railCollapsed ? 'false' : 'true'}
+					onClick={toggleRail}
+				>
+					{railCollapsed ? '»' : '«'}
+				</button>
 				{RAIL_MAIN.map(function (item) { return railItem(item); })}
 				<div className="rp-rail-spacer" />
 				<button
@@ -2387,11 +2392,6 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 										? <><span className="rp-spinner" aria-hidden="true" />正在生成 PNG{pngProgress && pngProgress.total ? `… ${pngProgress.done}/${pngProgress.total}` : '…'}</>
 										: '导出 PNG'}
 								</button>
-								{online && (
-									<button type="button" className="rp-btn" disabled={kindleBusy} onClick={onExportKindle} title="复制内置单文件版到「导出」目录，Kindle 浏览器可直开">
-										{kindleBusy ? <><span className="rp-spinner" aria-hidden="true" />正在导出…</> : '导出 Kindle 版'}
-									</button>
-								)}
 								<button type="button" className="rp-btn rp-btn-primary" disabled={pdfBusy} onClick={onPrint || function () { window.print(); }}>打印</button>
 							</div>
 						</Group>

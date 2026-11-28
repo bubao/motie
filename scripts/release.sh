@@ -195,7 +195,7 @@ else
     else
         RAW_LOGS="$(git log -n 25 --pretty=format:'%s|||%h' --no-merges 2>/dev/null || true)"
     fi
-    RELEASE_NOTES_BODY="$(printf '%s' "$RAW_LOGS" | awk -F'|||' '
+    RELEASE_NOTES_BODY="$(printf '%s' "$RAW_LOGS" | awk -F'[|][|][|]' '
         function trim(s){ gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
         {
             msg = trim($1); if (msg == "") next

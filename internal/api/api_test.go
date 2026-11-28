@@ -777,7 +777,7 @@ func TestIndexInjectsDesktopBoot(t *testing.T) {
 func timeAfter() <-chan time.Time  { return time.After(2 * time.Second) }
 func timeAfter2() <-chan time.Time { return time.After(3 * time.Second) }
 
-/* ================= 阶段 2：字体库 / 预设 / Kindle ================= */
+/* ================= 阶段 2：字体库 / 预设 ================= */
 
 type memFontLib struct {
 	system []domain.FontEntry
@@ -828,16 +828,11 @@ func (m *memFontLib) File(id string) ([]byte, string, error) {
 	return []byte("fake-font"), ".ttf", nil
 }
 
-type memKindle struct{ path string }
-
-func (k *memKindle) Export() (string, error) { return k.path, nil }
-
-func stage2Server(t *testing.T) (*Server, *memFontLib, *workspace.PresetService, *memKindle) {
+func stage2Server(t *testing.T) (*Server, *memFontLib, *workspace.PresetService) {
 	t.Helper()
 	bus := NewBus()
 	lib := &memFontLib{system: []domain.FontEntry{{Name: "Kaiti SC", Source: "system", Enabled: true}}}
 	presets := workspace.NewPresetService(filepath.Join(t.TempDir(), "presets.json"))
-	k := &memKindle{path: "/tmp/export/墨帖-lite.html"}
 	s := New(Deps{
 		Config:  &memConfig{cfg: config.DefaultConfig(), bus: bus},
 		WebFS:   fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>motie</body></html>")}},
@@ -845,14 +840,13 @@ func stage2Server(t *testing.T) (*Server, *memFontLib, *workspace.PresetService,
 		Version: "test",
 		Fonts:   lib,
 		Presets: presets,
-		Kindle:  k,
 	})
 	s.SetPort(39130)
-	return s, lib, presets, k
+	return s, lib, presets
 }
 
 func TestFontsEndpointsRoundTrip(t *testing.T) {
-	s, lib, _, _ := stage2Server(t)
+	s, lib, _ := stage2Server(t)
 	ch := s.deps.Bus.Subscribe()
 	defer s.deps.Bus.Unsubscribe(ch)
 
@@ -930,7 +924,7 @@ func encodeURIComponent(s string) string {
 }
 
 func TestPresetsEndpointsCRUD(t *testing.T) {
-	s, _, presets, _ := stage2Server(t)
+	s, _, presets := stage2Server(t)
 	name := url.QueryEscape("硬笔")
 	rec := do(t, s.Handler(), http.MethodPut, "/api/presets/"+name, "",
 		io.NopCloser(strings.NewReader(`{"Template":"trace","Cols":8}`)))
@@ -983,21 +977,6 @@ func TestPresetsEndpointsCRUD(t *testing.T) {
 	}
 }
 
-func TestKindleEndpoint(t *testing.T) {
-	s, _, _, _ := stage2Server(t)
-	rec := do(t, s.Handler(), http.MethodPut, "/api/kindle", "", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT /api/kindle → %d", rec.Code)
-	}
-	var resp map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatal(err)
-	}
-	if resp["ok"] != "true" || resp["path"] == "" {
-		t.Errorf("响应异常：%+v", resp)
-	}
-}
-
 /* 服务未注入时降级：GET 空列表、写操作 404 JSON（不得 panic / 500）。 */
 func TestStage2ServicesNilFallback(t *testing.T) {
 	s, _ := testServer(t)
@@ -1008,10 +987,6 @@ func TestStage2ServicesNilFallback(t *testing.T) {
 	rec = do(t, s.Handler(), http.MethodGet, "/api/presets", "", nil)
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "{}" {
 		t.Errorf("nil presets → %d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, s.Handler(), http.MethodPut, "/api/kindle", "", nil)
-	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "error") {
-		t.Errorf("nil kindle → %d %s", rec.Code, rec.Body.String())
 	}
 }
 

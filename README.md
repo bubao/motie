@@ -107,6 +107,7 @@ npm run vendor       # 下载 hanzi-writer / pinyin-pro 到 vendor/
 - [练字版（Kindle）说明](doc/lite-kindle.md)：定位与交互、服务模式（字体发布 / 列表）
 - [浏览器识别](doc/browser-detect.md)：能力探测、UA 特征与 URL 覆盖参数
 - [常见问题](doc/faq.md)
+- [更新日志](CHANGELOG.md)：手工维护的版本变更记录（进行中变更写入 [Unreleased] 段；终端查看已发布历史用 `motie changelog`）
 
 ## 说明与安全
 

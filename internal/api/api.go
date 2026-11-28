@@ -114,11 +114,6 @@ type PresetsService interface {
 	Rename(old, next string) error
 }
 
-// KindleService 导出内置 lite 单文件到 export/。
-type KindleService interface {
-	Export() (string, error)
-}
-
 // LibraryService 是字帖索引库契约（组合根注入；允许 nil）。
 type LibraryService interface {
 	List() ([]domain.DocumentEntry, error)
@@ -142,7 +137,6 @@ type Deps struct {
 	PDF     PDFService
 	Fonts   FontsService
 	Presets PresetsService
-	Kindle  KindleService
 	Library LibraryService
 	Update  UpdaterInterface
 	WebFS   fs.FS // //go:embed dist
@@ -211,15 +205,12 @@ func (s *Server) register() {
 	/* PDF 导出：前端光栅化每页 JPEG，Go 组装成 PDF。 */
 	s.mux.HandleFunc("POST /api/pdf/build", s.handlePDFBuild)
 
-	/* 导出 Kindle 版（复制内置 lite 单文件到 export/）。 */
-	s.mux.HandleFunc("PUT /api/kindle", s.handleKindlePut)
-
 	/* 未知 /api/* 必须 404（JSON），不得降级为 index.html——防止契约漂移被伪装成正常页面。 */
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	})
 
-	/* lite 子树（embed dist/lite）：Kindle / 老浏览器访问，缺失即 404，不回退完整版。 */
+	/* lite 子树（embed dist/lite）：墨水屏 / 断网环境访问，缺失即 404，不回退完整版。 */
 	s.mux.HandleFunc("GET /lite/", s.serveLite)
 
 	/* 静态托管：SPA 回退到 index.html。 */

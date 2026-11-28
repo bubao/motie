@@ -181,12 +181,11 @@ func TestLibraryWired(t *testing.T) {
 	}
 }
 
-/* 阶段 2：fonts / presets / kindle 装配与端到端行为。 */
+/* 阶段 2：fonts / presets 装配与端到端行为。 */
 func TestStage2ServicesWired(t *testing.T) {
 	home := t.TempDir()
 	a, err := New(Options{
 		WebFS:      fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html>motie</html>")}},
-		LiteFS:     fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html>lite</html>")}},
 		ConfigHome: home,
 		Version:    "test",
 	})
@@ -222,16 +221,4 @@ func TestStage2ServicesWired(t *testing.T) {
 		t.Fatalf("预设文件异常：%s, %v", raw, err)
 	}
 
-	/* Kindle：导出 lite 到 export/ */
-	got, err := a.Kindle.Export()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if filepath.Dir(got) != filepath.Join(home, "export") {
-		t.Errorf("Kindle 目录 = %q", filepath.Dir(got))
-	}
-	body, err := os.ReadFile(got)
-	if err != nil || string(body) != "<html>lite</html>" {
-		t.Fatalf("Kindle 内容异常：%s, %v", body, err)
-	}
 }

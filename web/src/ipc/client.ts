@@ -263,9 +263,6 @@ export class MockTransport implements Transport {
 			this.persist();
 			return { ok: 'true' } as unknown as T;
 		}
-		if (path === '/api/kindle') {
-			return { ok: 'true', path: '/mock/export/墨帖-lite.html' } as unknown as T;
-		}
 		throw new ApiError(404, `mock: unhandled PUT ${path}`);
 	}
 
@@ -502,8 +499,6 @@ export interface MotieClient {
 	savePreset(name: string, data: unknown): Promise<void>;
 	deletePreset(name: string): Promise<void>;
 	renamePreset(oldName: string, newName: string): Promise<void>;
-	/** 导出 Kindle 版（复制 lite 单文件到 export/），返回路径。 */
-	exportKindle(): Promise<string>;
 	/** 检查 GitHub Releases 是否有新版本（仅桌面端）。 */
 	checkUpdate(): Promise<UpdateInfo>;
 	subscribe(handler: (payload: EventPayload) => void): Unsubscribe;
@@ -633,11 +628,6 @@ class Client implements MotieClient {
 			JSON.stringify({ old: oldName, new: newName }),
 			{ 'Content-Type': 'application/json' },
 		);
-	}
-
-	async exportKindle(): Promise<string> {
-		const resp = await this.transport.put<{ ok?: string; path?: string }>('/api/kindle', {});
-		return resp.path || '';
 	}
 
 	async checkUpdate(): Promise<UpdateInfo> {
