@@ -140,14 +140,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          assets="$(gh api "/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.assets[] | [.id, .name] | @tsv' 2>/dev/null || true)"
+          # 必须显式判 HTTP 状态：gh api 在非 2xx 时会输出错误响应体到 stdout，
+          # 叠加 --jq 失败后 assets 会变成整段 404 JSON（旧实现踩过：DELETE 拼出
+          # 畸形 URL → "unsupported protocol scheme" → job 挂掉）。
+          if ! gh api "/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >/dev/null 2>&1; then
+            echo "[cleanup] Release ${TAG_NAME} 尚不存在（首次发布），跳过旧资产清理"
+            exit 0
+          fi
+          assets="$(gh api "/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.assets[] | [.id, .name] | @tsv')"
           if [ -z "${assets}" ]; then
             echo "[cleanup] release ${TAG_NAME} 无既有资产，跳过"
             exit 0
           fi
           while IFS=$'\t' read -r id name; do
             [ -n "${id}" ] || continue
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" >/dev/null
+            # 单条删除失败只告警：同名冲突交 goreleaser release.replace_existing_artifacts 兜底
+            if ! gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" >/dev/null 2>&1; then
+              echo "[cleanup][WARN] 删除旧资产失败（交由 goreleaser 覆盖）：${name}"
+              continue
+            fi
             echo "[cleanup] 已删除旧资产：${name}"
           done <<< "${assets}"
 
