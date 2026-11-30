@@ -15,6 +15,43 @@
 
 ---
 
+## [v0.0.3] - 2026-11-30
+
+### 新增
+
+- 图标体系统一到线性图标语言：rail 与工具入口改用 `kubai-icons-react`；新增
+  `OpIcon` 操作图标组件（字体管理器、字帖页列表共用，配 title / aria-label 提示）
+  与 `FilePickButton`（隐藏原生 file input，导入 txt / JSON 等场景统一为按钮外观）。
+- 字体管理器列表行内操作图标化；字帖页内容源导入改用 `FilePickButton`。
+
+### 修复
+
+- 分享二维码浮层不再错位：canvas 先锁定 CSS 尺寸再按 devicePixelRatio 放大位图，
+  多次开关与窗口缩放后保持正方形且不溢出容器。
+- 「输入框 + 按钮」同行样式稳定：数字输入框 `.rp-input-num` 提升为双类选择器
+  （宽度 96px、不被相邻按钮挤压）；「按字数截取」按钮固定不伸缩，行内对齐一致。
+- 键盘焦点可见性补全：主题色板、分段控件、滑杆、示例分类等补 `:focus-visible`
+  朱砂描边；被 overflow 裁剪的分段容器改用内描边避免轮廓被裁。
+- 字格卡片名称列等高居中，长短名称不再高低不齐。
+- 删除字体增加二次确认（行内确认条，与字帖页一致）；字帖库搜索加防抖与请求竞态守卫。
+- 预览分页几何计入页间距；打印 `@page` 规则收敛为单一注入点；控笔 / 笔画格改为
+  `role="img"` 不再进入 Tab 序列；快捷形态高亮判据改为对 apply 结果全字段比对。
+- 字号令牌对齐：正文走 `--fs-lg`（16px）、关闭按钮走 `--fs-2xl`，打印浅墨色在
+  深色模式下保持可读。
+
+### 维护
+
+- CI 构建口径与分发统一：test job 改用 `--vendor` 构建，覆盖 `dist/vendor` 与
+  `ResourceMode=local`（与 goreleaser hooks、Makefile 打包产物同源）。
+- 发版脚本修复：git 提交清单补齐 `package-lock.json`（此前 lock 的版本变更不会随发版提交）。
+- Release 说明补全 Windows NSIS 安装器条目（原文误称「无独立安装器」）。
+- macOS 发布校验容忍 DMG 缺席（zip 为底线产物），不再因 sha256sum 通配符无匹配误报失败。
+- release 各 job 补 `timeout-minutes`；windows-installer 去掉与 packager 重复的前端构建。
+- 许可证口径统一：仓库不提供授权文件、仅限个人学习交流；macOS 产物版权串移除
+  「MIT License」表述，与 nfpms `Proprietary` 一致。
+
+---
+
 ## [v0.0.2] - 2026-11-29
 
 ### 新增
@@ -78,6 +115,7 @@
   双包 ldflags 注入、发版向导与 DMG / NSIS / AppImage 分发链（详见 `doc/desktop-architecture.md`）；
 - CI：Node 24、GoReleaser before hooks 补 `npm ci`、embed 占位产物保留。
 
-[Unreleased]: https://github.com/bubao/motie/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/bubao/motie/compare/v0.0.3...HEAD
+[v0.0.3]: https://github.com/bubao/motie/compare/v0.0.2...v0.0.3
 [v0.0.2]: https://github.com/bubao/motie/compare/v0.0.1...v0.0.2
 [v0.0.1]: https://github.com/bubao/motie/releases/tag/v0.0.1

@@ -7,7 +7,9 @@ const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tab
  * 模态浮层焦点管理（U1）：打开时聚焦初始元素、Tab 在浮层内循环、Esc 关闭、
  * 关闭后焦点返还触发元素。用于分享二维码 / 预设导入等浮层（BigPreview 内有同款实现）。
  *
- * opts：{ ref, active, onClose, initialSelector? }
+ * opts：{ ref, active, onClose, initialSelector?, returnRef? }
+ * returnRef：显式指定关闭后的焦点返还目标（如真正触发浮层的按钮）；
+ * 缺省时回退到打开瞬间的 document.activeElement。
  */
 export function useFocusTrap(opts) {
 	const ref = opts.ref;
@@ -23,7 +25,9 @@ export function useFocusTrap(opts) {
 		if (!active) return undefined;
 		var root = ref.current;
 		if (!root) return undefined;
-		returnRef.current = document.activeElement;
+		/* 显式返还目标优先（触发按钮），否则用打开瞬间的焦点元素 */
+		var explicit = opts.returnRef && opts.returnRef.current;
+		returnRef.current = explicit || document.activeElement;
 
 		function focusables() {
 			return Array.prototype.filter.call(root.querySelectorAll(FOCUSABLE), function (el) {

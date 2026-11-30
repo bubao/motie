@@ -72,8 +72,12 @@ jobs:
       - name: Generate brand assets (appicon / app.ico / app.manifest)
         run: make gen-assets
 
-      - name: Install frontend deps & build & test
+      # 前端构建统一 --vendor 口径：dist/vendor 与 ZITIE_BOOT.ResourceMode=local
+      # 才是桌面分发（embed）的实际配置，测试必须跑这一份而非 CDN 模式产物
+      # （与 .goreleaser.yaml before hooks、Makefile build-frontend 保持一致）。
+      - name: Install frontend deps & build & test (vendor)
         run: |
           npm ci
-          npm run build
+          npm run vendor
+          npm run build -- --vendor
           npm test

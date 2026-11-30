@@ -154,7 +154,8 @@ release:
 
     | 平台 | 安装包 | 说明 |
     | :--- | :--- | :--- |
-    | 🪟 Windows | `motie_*-Windows_x86_64.zip` | 便携版，解压即开（无独立安装器） |
+    | 🪟 Windows | `motie-*-windows-amd64-setup.exe` | NSIS 安装器（per-user，免管理员，含开始菜单 / 桌面快捷方式） |
+    | 🪟 Windows | `motie_*-Windows_x86_64.zip`、`motie-*-windows-amd64-portable.zip` | 便携版，解压即开 |
     | 🐧 Linux | `motie_*.deb` / `motie_*.rpm` | 系统包管理器安装，含桌面入口与图标 |
     | 🐧 Linux | `motie_*-Linux_*.tar.gz` | 便携压缩包 |
 

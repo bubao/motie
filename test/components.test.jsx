@@ -1194,7 +1194,7 @@ describe('Panel', function () {
 		});
 		await waitFor(function () { expect(screen.getByText('kaiti')).toBeTruthy(); });
 		/* 改名 */
-		fireEvent.click(screen.getByRole('button', { name: '改名' }));
+		fireEvent.click(screen.getByRole('button', { name: '重命名「kaiti」' }));
 		fireEvent.change(document.querySelector('.rp-font-item input'), { target: { value: '楷书' } });
 		fireEvent.click(screen.getByRole('button', { name: '确定' }));
 		await waitFor(function () { expect(screen.getByText('楷书')).toBeTruthy(); });
@@ -1202,14 +1202,18 @@ describe('Panel', function () {
 		/* 应用后停用：正被应用的字体停用时恢复默认 */
 		fireEvent.click(screen.getByRole('button', { name: '应用' }));
 		await waitFor(function () { expect(store.getState().config.FontSource.type).toBe('local'); });
-		fireEvent.click(screen.getByRole('button', { name: '停用' }));
+		fireEvent.click(screen.getByRole('button', { name: '停用「楷书」' }));
 		await waitFor(function () { expect(store.getState().config.FontSource.type).toBe('default'); });
-		expect(screen.getByRole('button', { name: '启用' })).toBeTruthy();
-		/* 删除（设置组预设也有「删除」，此处取字体项内按钮） */
-		var delBtn = screen.getAllByRole('button', { name: '删除' }).filter(function (b) {
+		expect(screen.getByRole('button', { name: '启用「楷书」' })).toBeTruthy();
+		/* 删除：二次确认后才真正移除（与字帖 / 预设同约定） */
+		var delBtn = screen.getAllByRole('button', { name: '删除「楷书」' }).filter(function (b) {
 			return !!b.closest('.rp-font-item');
 		})[0];
 		fireEvent.click(delBtn);
+		await waitFor(function () {
+			expect(screen.getByRole('button', { name: '确认删除' })).toBeTruthy();
+		});
+		fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
 		await waitFor(function () { expect(screen.queryByText('楷书')).toBeNull(); });
 		expect(screen.getByText(/尚未导入本地字体/)).toBeTruthy();
 	});
@@ -1255,7 +1259,7 @@ describe('Panel', function () {
 				target: { files: [new File([new Uint8Array([1, 2, 3])], 'kaiti.ttf', { type: 'font/ttf' })] }
 			});
 			await waitFor(function () { expect(screen.getByText('kaiti')).toBeTruthy(); });
-			var pubBtn = screen.getAllByRole('button', { name: '发布' }).filter(function (b) {
+			var pubBtn = screen.getAllByRole('button', { name: '发布「kaiti」' }).filter(function (b) {
 				return !!b.closest('.rp-font-item');
 			})[0];
 			expect(pubBtn).toBeTruthy();
@@ -1282,7 +1286,7 @@ describe('Panel', function () {
 				target: { files: [new File([new Uint8Array([1])], 'kaiti.ttf', { type: 'font/ttf' })] }
 			});
 			await waitFor(function () { expect(screen.getByText('kaiti')).toBeTruthy(); });
-			var pubBtn = screen.getAllByRole('button', { name: '发布' }).filter(function (b) {
+			var pubBtn = screen.getAllByRole('button', { name: '发布「kaiti」' }).filter(function (b) {
 				return !!b.closest('.rp-font-item');
 			})[0];
 			fireEvent.click(pubBtn);
@@ -1687,7 +1691,7 @@ describe('信息架构（P2-7）', function () {
 
 		/* 空态提示 */
 		fireEvent.change(search, { target: { value: '不存在的关键词xyz' } });
-		expect(fold.textContent).toContain('无匹配示例');
+		expect(fold.textContent).toContain('没有匹配');
 	});
 
 	it('示例库（A1）：收藏写入本地并置顶，可取消', function () {
@@ -1957,7 +1961,7 @@ describe('字体增强（F-a~c）', function () {
 		fireEvent.click(filterChips[0]); /* 回到全部 */
 		expect(fontNames().length).toBe(2);
 		/* 行内编辑 */
-		fireEvent.click(screen.getAllByRole('button', { name: '标签' })[0]);
+		fireEvent.click(screen.getAllByRole('button', { name: '编辑「楷体」的标签' })[0]);
 		var input = document.getElementById('font-tags-f1');
 		fireEvent.change(input, { target: { value: '楷书，行草' } });
 		fireEvent.click(screen.getByRole('button', { name: '确定' }));
@@ -2036,7 +2040,9 @@ describe('字帖页（M1）', function () {
 		var rendered = renderWithStore(<Panel />);
 		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
 		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '打开…' })).toBeTruthy();
+			/* 「打开…」为 FilePickButton（label + 透明 file input）：
+			 * 脚本 click() 触发不了选择器，故不做 button role 断言 */
+			expect(screen.getByText('打开…')).toBeTruthy();
 		});
 		var fileInput = document.querySelector('input[type="file"][accept*="text/plain"]');
 		expect(fileInput).toBeTruthy();
@@ -2078,7 +2084,7 @@ describe('字帖页（M1）', function () {
 		await waitFor(function () {
 			expect(document.body.textContent).toContain('春晓');
 		});
-		fireEvent.click(screen.getByRole('button', { name: '改名' }));
+		fireEvent.click(screen.getByRole('button', { name: '重命名「春晓」' }));
 		var input = document.querySelector('.rp-docs-row .rp-input');
 		fireEvent.change(input, { target: { value: '晨读·春晓' } });
 		fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -2096,7 +2102,7 @@ describe('字帖页（M1）', function () {
 		await waitFor(function () {
 			expect(document.body.textContent).toContain('春晓');
 		});
-		fireEvent.click(screen.getByRole('button', { name: '删除' }));
+		fireEvent.click(screen.getByRole('button', { name: '删除「春晓」' }));
 		await waitFor(function () {
 			expect(screen.getByRole('button', { name: '确认删除' })).toBeTruthy();
 		});
@@ -2238,7 +2244,7 @@ describe('预设导入导出（P-a）', function () {
 		gotoLayout();
 		fireEvent.click(screen.getByRole('button', { name: '导入…' }));
 		var file = new File([text], 'presets.json', { type: 'application/json' });
-		var input = document.querySelector('.rp-presetio-modal input[type="file"]');
+		var input = document.querySelector('.rp-modal input[type="file"]');
 		fireEvent.change(input, { target: { files: [file] } });
 		await waitFor(function () { expect(document.body.textContent).toContain('识别到 1 个预设'); });
 		fireEvent.click(screen.getByRole('button', { name: '导入' }));
@@ -2427,9 +2433,9 @@ describe('页级微调（Z3）', function () {
 		fireEvent.click(pageTools(0)[1]);
 		expect(document.body.textContent).toContain('自动分页');
 		expect(document.body.textContent).toContain('不能直接合并');
-		/* 最后一页的合并按钮禁用 */
+		/* 最后一页的合并按钮为 aria-disabled（非原生 disabled，点击仍给原因提示） */
 		var last = pageTools(1)[1];
-		expect(last.disabled).toBe(true);
+		expect(last.getAttribute('aria-disabled')).toBe('true');
 	});
 });
 

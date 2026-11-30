@@ -12,6 +12,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { pushToast, setField, setFontSource, store } from './store.js';
 import { FontStore, Font, loadLocalBuffer, sanitizeFontURL, FONT_WEIGHT_NUM } from './core/index.js';
 import { sharedClient } from './ipc/client.ts';
+import { OpIcon } from './OpIcon.jsx';
 
 const FONT_EXT_RE = /\.(ttf|otf|woff2?)$/i;
 const MAX_FONT_SIZE = 20 * 1024 * 1024;
@@ -68,13 +69,19 @@ export function FontManager() {
 	const [busy, setBusy] = useState(false);
 	const [renamingId, setRenamingId] = useState(null);
 	const [renameValue, setRenameValue] = useState('');
+	/* 删除二次确认：与字帖 / 预设同约定（不可恢复操作先出确认栏） */
+	const [deletingId, setDeletingId] = useState(null);
+	/* 系统字体下拉选中值：受控并回显当前生效来源（默认不预先选中任何项） */
+	const [systemSel, setSystemSel] = useState(function () {
+		var s = config.FontSource || {};
+		return s.type === 'system' && s.name ? s.name : '';
+	});
 	const [searchValue, setSearchValue] = useState('');
 	const [sortBy, setSortBy] = useState('user'); /* user=导入序 / name / size / enabled */
 	const [tagFilter, setTagFilter] = useState(null);
 	const [tagEditingId, setTagEditingId] = useState(null);
 	const [tagValue, setTagValue] = useState('');
 	const [importing, setImporting] = useState(null); /* null 或 '2/5' */
-	const fileRef = useRef(null);
 	/* toast 的「重试」可能晚于多次渲染才被点击，需调用最新闭包 */
 	const applyUrlRef = useRef(null);
 
@@ -158,6 +165,13 @@ export function FontManager() {
 		Font.use(store.getState().config.FontSource || { type: 'default' }, { weight: store.getState().config.FontWeight });
 	}
 
+	/* 远端同步 / 别处改 FontSource 时，系统字体下拉的回显跟随 */
+	useEffect(function () {
+		var s = config.FontSource || {};
+		if (s.type === 'system' && s.name) setSystemSel(s.name);
+		else if (s.type === 'default') setSystemSel('');
+	}, [config.FontSource]);
+
 	function applyUrl() {
 		var clean = sanitizeFontURL(urlValue);
 		if (urlValue.trim() && !clean) {
@@ -183,9 +197,14 @@ export function FontManager() {
 					action: { label: '重试', onClick: function () { applyUrlRef.current(); } }
 				}));
 			}
+		}).catch(function () {
+			restoreCurrent();
+			setHint('字体加载失败：地址无效或文件不可达。');
+			dispatch(pushToast({ type: 'error', text: '字体加载失败：地址无效或文件不可达。' }));
 		});
 	}
-	applyUrlRef.current = applyUrl;
+	/* ref 只在 effect 中赋值，避免渲染期产生副作用 */
+	useEffect(function () { applyUrlRef.current = applyUrl; });
 
 	function resetDefault() {
 		dispatch(setFontSource({ type: 'default' }));
@@ -205,6 +224,9 @@ export function FontManager() {
 				restoreCurrent();
 				dispatch(pushToast({ type: 'error', text: '系统字体「' + name + '」不可用。' }));
 			}
+		}).catch(function () {
+			restoreCurrent();
+			dispatch(pushToast({ type: 'error', text: '系统字体「' + name + '」加载失败，已回退。' }));
 		});
 	}
 
@@ -213,7 +235,6 @@ export function FontManager() {
 		e.target.value = ''; /* 允许再次选择同一文件 */
 		if (!files.length) return;
 		if (online) {
-			if (!files.length) return;
 			setBusy(true);
 			var doneCount = 0;
 			setImporting('0/' + files.length);
@@ -301,6 +322,10 @@ export function FontManager() {
 				restoreCurrent();
 				dispatch(pushToast({ type: 'error', text: '字体「' + f.name + '」加载失败，已回退。' }));
 			}
+		}).catch(function () {
+			setBusy(false);
+			restoreCurrent();
+			dispatch(pushToast({ type: 'error', text: '字体「' + f.name + '」加载失败，已回退。' }));
 		});
 	}
 
@@ -317,7 +342,10 @@ export function FontManager() {
 		dispatch(pushToast({ type: 'success', text: f.disabled ? '已启用字体「' + f.name + '」。' : '已停用字体「' + f.name + '」。' }));
 	}
 
+	/* 删除（二次确认后调用）：busy 兼作进行中守卫，防连点重复提交 */
 	function removeFont(f) {
+		if (!f || busy) return;
+		setBusy(true);
 		if (online) {
 			sharedClient().removeFont(f.id).then(function () {
 				sharedClient().listFonts().then(function (lib) { refreshFonts(lib.user || []); });
@@ -327,7 +355,7 @@ export function FontManager() {
 				dispatch(pushToast({ type: 'success', text: '已删除字体「' + f.name + '」。' }));
 			}).catch(function () {
 				dispatch(pushToast({ type: 'error', text: '删除失败：' + f.name + '。' }));
-			});
+			}).then(function () { setDeletingId(null); setBusy(false); });
 			return;
 		}
 		FontStore.remove(f.id).then(function () {
@@ -340,7 +368,7 @@ export function FontManager() {
 			dispatch(pushToast({ type: 'success', text: '已删除字体「' + f.name + '」。' }));
 		}).catch(function () {
 			dispatch(pushToast({ type: 'error', text: '删除失败：' + f.name + '。' }));
-		});
+		}).then(function () { setDeletingId(null); setBusy(false); });
 	}
 
 	/* 发布到服务端 font/，供 Kindle / lite 版网络获取（仅浏览器 http 服务模式） */
@@ -484,28 +512,25 @@ export function FontManager() {
 				<div className="rp-field">
 					<label htmlFor="systemFont">系统字体</label>
 					<div className="rp-row">
-						<select
-							id="systemFont"
-							className="rp-input"
-							value=""
-							onChange={function (e) { if (e.target.value) applySystem(e.target.value); }}
-						>
-							<option value="">选择系统字体…</option>
-							{systemFonts.map(function (f) {
-								return <option key={f.name} value={f.name}>{f.name}</option>;
-							})}
-						</select>
-						<button
-							type="button"
-							className="rp-btn rp-btn-primary"
-							disabled={busy}
-							onClick={function () {
-								var sel = document.getElementById('systemFont');
-								if (sel && sel.value) applySystem(sel.value);
-							}}
-						>
-							应用
-						</button>
+					<select
+						id="systemFont"
+						className="rp-input"
+						value={systemSel}
+						onChange={function (e) { setSystemSel(e.target.value); }}
+					>
+						<option value="">选择系统字体…</option>
+						{systemFonts.map(function (f) {
+							return <option key={f.name} value={f.name}>{f.name}</option>;
+						})}
+					</select>
+					<button
+						type="button"
+						className="rp-btn rp-btn-primary"
+						disabled={busy || !systemSel}
+						onClick={function () { if (systemSel) applySystem(systemSel); }}
+					>
+						应用
+					</button>
 					</div>
 					<p className="rp-hint-note">来自 macOS 系统字体扫描（仅名称）；屏幕 / 打印 / PDF 同源生效。</p>
 				</div>
@@ -514,19 +539,25 @@ export function FontManager() {
 			{ready || online ? (
 				<div className="rp-field">
 					<label>本地字体</label>
-					<div className="rp-actions">
-						<button type="button" className="rp-btn rp-btn-primary" disabled={busy} onClick={function () { if (fileRef.current) fileRef.current.click(); }}>
+				<div className="rp-actions">
+					{/* file input 必须被“真实点击”才能打开选择器：脚本 click() 与 label[htmlFor]
+					    转发都会被 Chromium / WKWebView 当作非用户手势拦掉。故把透明 input
+					    绝对定位铺满整个按钮：用户点到哪里都直接点在 input 本身上。 */}
+					<label
+						className={'rp-btn rp-file-btn' + (busy ? ' is-busy' : '')}
+						style={{ position: 'relative' }}
+					>
 						{importing ? <><span className="rp-spinner" aria-hidden="true" />导入中 {importing}…</> : '导入字体'}
-						</button>
-					</div>
-					<input
-						ref={fileRef}
-						type="file"
-						accept=".ttf,.otf,.woff,.woff2"
-						multiple
-						style={{ display: 'none' }}
-						onChange={onImport}
-					/>
+						<input
+							type="file"
+							accept=".ttf,.otf,.woff,.woff2"
+							multiple
+							disabled={busy}
+							style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, opacity: 0, cursor: 'pointer', border: 0 }}
+							onChange={onImport}
+						/>
+					</label>
+				</div>
 					<p className="rp-hint-note">请仅导入您有权使用的字体（个人练习 / 教学 / 已获授权）。</p>
 					<div className="rp-font-controls">
 						<input
@@ -564,11 +595,35 @@ export function FontManager() {
 						</div>
 					) : null}
 					{visibleFonts.length === 0 ? (
-						<p className="rp-hint-note">
-							{fonts.length === 0
-								? (online ? '尚未导入本地字体。导入后字体文件保存在本机应用数据目录，预览与导出均可用。' : '尚未导入本地字体。导入后字体文件保存在本机浏览器存储中，刷新仍可用。')
-								: '没有匹配的字体（试试清除搜索或标签筛选）。'}
-						</p>
+						/* 空状态（empty-next-step）：软圆底图标 + 标题 + 说明 + 导入 CTA */
+						<div className="rp-empty-note">
+							<span className="rp-empty-mark" aria-hidden="true">
+								<svg viewBox="0 0 24 24" width="24" height="24"
+									fill="none" stroke="currentColor" strokeWidth="1.6"
+									strokeLinecap="round" strokeLinejoin="round">
+									<path d="M4 18l4.5-12 4.5 12" />
+									<path d="M6.1 14h4.8" />
+								</svg>
+							</span>
+							<p className="rp-empty-title">{fonts.length === 0 ? '尚未导入本地字体' : '没有匹配的字体'}</p>
+							<p>
+								{fonts.length === 0
+									? (online ? '导入后字体文件保存在本机应用数据目录，预览与导出均可用。' : '导入后字体文件保存在本机浏览器存储中，刷新仍可用。')
+									: '试试清除搜索或标签筛选。'}
+							</p>
+							{fonts.length === 0 && !importing ? (
+								<label className="rp-btn rp-btn-primary rp-btn-sm" style={{ position: 'relative', marginTop: '12px' }}>
+									导入第一个字体
+									<input
+										type="file"
+										accept=".ttf,.otf,.woff,.woff2"
+										multiple
+										style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, opacity: 0, cursor: 'pointer', border: 0 }}
+										onChange={onImport}
+									/>
+								</label>
+							) : null}
+						</div>
 					) : (
 						<ul className="rp-font-list">
 							{visibleFonts.map(function (f) {
@@ -594,9 +649,14 @@ export function FontManager() {
 												<input
 													id={'font-tags-' + f.id}
 													className="rp-input"
+													autoFocus
 													placeholder="标签，逗号或空格分隔"
 													value={tagValue}
 													onChange={function (e) { setTagValue(e.target.value); }}
+													onKeyDown={function (e) {
+													if (e.key === 'Enter') { e.preventDefault(); commitTag(f); }
+													else if (e.key === 'Escape') { e.preventDefault(); setTagEditingId(null); }
+													}}
 												/>
 												<button type="button" className="rp-btn" onClick={function () { commitTag(f); }}>确定</button>
 												<button type="button" className="rp-btn" onClick={function () { setTagEditingId(null); }}>取消</button>
@@ -606,13 +666,28 @@ export function FontManager() {
 												<input
 													id={'font-name-' + f.id}
 													className="rp-input"
+													autoFocus
 													maxLength={MAX_NAME}
 													value={renameValue}
 													onChange={function (e) { setRenameValue(e.target.value); }}
+													onKeyDown={function (e) {
+													if (e.key === 'Enter') { e.preventDefault(); commitRename(f); }
+													else if (e.key === 'Escape') { e.preventDefault(); setRenamingId(null); }
+													}}
 												/>
 												<button type="button" className="rp-btn" onClick={function () { commitRename(f); }}>确定</button>
 												<button type="button" className="rp-btn" onClick={function () { setRenamingId(null); }}>取消</button>
 											</span>
+										) : deletingId === f.id ? (
+											<div className="rp-confirm-bar" role="group" aria-label={'确认删除字体 ' + f.name}>
+												<span className="rp-confirm-text rp-docs-warn">删除字体「{f.name}」后不可恢复（二进制一并移除）。</span>
+												<div className="rp-confirm-actions">
+													<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" autoFocus disabled={busy}
+														onClick={function () { removeFont(f); }}>确认删除</button>
+													<button type="button" className="rp-btn rp-btn-sm" disabled={busy}
+														onClick={function () { setDeletingId(null); }}>取消</button>
+												</div>
+											</div>
 										) : (
 											<span className="rp-font-ops">
 												<button
@@ -623,28 +698,38 @@ export function FontManager() {
 												>
 													{isActive ? '使用中' : '应用'}
 												</button>
-												<button type="button" className="rp-btn" onClick={function () { startRename(f); }}>改名</button>
-												<button type="button" className="rp-btn" title={'编辑分类标签（最多 ' + FONT_TAG_LIMITS.total + ' 个）'}
-													onClick={function () { setTagEditingId(f.id); setTagValue((f.tags || []).join('，')); }}>
-													标签
-												</button>
-												{isHttp && !online && (
-													<button
-														type="button"
-														className="rp-btn"
-														disabled={busy || f.disabled}
-														title="发布到服务字体目录，Kindle 版刷新后可获取"
-														onClick={function () { publishFont(f); }}
-													>
-														发布
+													<button type="button" className="rp-icon-btn" aria-label={'重命名「' + f.name + '」'}
+														title={'重命名「' + f.name + '」'}
+														onClick={function () { startRename(f); }}>
+														<OpIcon d={<><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z" /><path d="M14 7l3 3" /></>} />
 													</button>
-												)}
-												{!online && (
-													<button type="button" className="rp-btn" onClick={function () { toggleEnabled(f); }}>
-														{f.disabled ? '启用' : '停用'}
+													<button type="button" className="rp-icon-btn" aria-label={'编辑「' + f.name + '」的标签'}
+														title={'编辑分类标签（最多 ' + FONT_TAG_LIMITS.total + ' 个）'}
+														onClick={function () { setTagEditingId(f.id); setTagValue((f.tags || []).join('，')); }}>
+														<OpIcon d={<><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" /><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none" /></>} />
 													</button>
-												)}
-												<button type="button" className="rp-btn" onClick={function () { removeFont(f); }}>删除</button>
+													{isHttp && !online && (
+														<button type="button" className="rp-icon-btn" aria-label={'发布「' + f.name + '」'}
+															disabled={busy || f.disabled}
+															title="发布到服务字体目录，Kindle 版刷新后可获取"
+															onClick={function () { publishFont(f); }}>
+															<OpIcon d={<><path d="M12 3v12" /><path d="M7 8l5-5 5 5" /><path d="M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" /></>} />
+														</button>
+													)}
+													{!online && (
+														<button type="button" className="rp-icon-btn" aria-label={f.disabled ? ('启用「' + f.name + '」') : ('停用「' + f.name + '」')}
+															title={f.disabled ? ('启用「' + f.name + '」') : ('停用「' + f.name + '」')}
+															onClick={function () { toggleEnabled(f); }}>
+															{f.disabled
+																? <OpIcon d={<path d="M7 5l12 7-12 7z" />} />
+																: <OpIcon d={<><rect x="6.5" y="5" width="3.6" height="14" rx="1.4" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.4" /></>} />}
+														</button>
+													)}
+														<button type="button" className="rp-icon-btn" aria-label={'删除「' + f.name + '」'}
+															title={'删除「' + f.name + '」（不可恢复，需确认）'}
+															onClick={function () { setDeletingId(f.id); }}>
+															<OpIcon d={<><path d="M3 6h18" /><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></>} />
+														</button>
 											</span>
 										)}
 									</li>

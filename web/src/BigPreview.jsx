@@ -7,13 +7,12 @@ import { useFocusTrap } from './hooks/useFocusTrap.js';
  * 点击字格时打开：默认显示当前字体的静态字（与字帖格子一致），不自动播笔顺；
  * 点「播放笔顺」才加载 HanziWriter 播放（其字形为标准字形，无法套用自定义字体），失败降级为静态字。
  * 可访问性：打开时聚焦关闭按钮、Tab 在浮层内循环、Esc 关闭、关闭后焦点返还触发字格
- * （统一由 hooks/useFocusTrap.js 提供，U4）。
+ * （统一由 hooks/useFocusTrap.js 提供，U4；本组件不再自管返还，避免与 trap 重复 / 捕错目标）。
  */
 export function BigPreview({ char, onClose, strokeAnim, zg, isPy, bar, dx, dy, ratio, weight, scale, inkWidth }) {
 	var stageRef = useRef(null);
 	var overlayRef = useRef(null);
 	var closeRef = useRef(null);
-	var returnFocusRef = useRef(null);
 	var animatingRef = useRef(false);
 	var [animating, setAnimating] = useState(false);
 	/* 拼音文本自管理：未加载时先空，加载完成后补显（不依赖全局 pinyinReady） */
@@ -37,9 +36,6 @@ export function BigPreview({ char, onClose, strokeAnim, zg, isPy, bar, dx, dy, r
 		loadPinyin().then(function () {
 			if (!cancelled) setPinyin(getPinyin(char));
 		});
-		/* 记录触发元素，关闭时返还焦点 */
-		returnFocusRef.current = document.activeElement;
-		if (closeRef.current) closeRef.current.focus();
 		/* 默认显示当前字体的静态字（与字帖格子同款字体），不自动播笔顺 */
 		showStatic();
 
@@ -47,9 +43,6 @@ export function BigPreview({ char, onClose, strokeAnim, zg, isPy, bar, dx, dy, r
 			cancelled = true;
 			animatingRef.current = false;
 			Stroke.destroy();
-			var el = returnFocusRef.current;
-			returnFocusRef.current = null;
-			if (el && typeof el.focus === 'function' && document.contains(el)) el.focus();
 		};
 	}, [char]);
 

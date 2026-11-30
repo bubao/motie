@@ -36,7 +36,7 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 10px 16px;
+	padding: 8px 16px;
 	background: var(--sheet);
 	border-bottom: 1px solid var(--line);
 	flex: 0 0 auto;
@@ -90,7 +90,11 @@
 }
 
 .rp-theme button {
-	padding: 6px 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 35px;
+	padding: 0 10px;
 	border: 0;
 	border-right: 1px solid var(--line);
 	background: var(--sheet);
@@ -104,14 +108,13 @@
 	border-right: 0;
 }
 
+/* 顶栏分段控件（主题 / 模式）：全 app 选中态统一为「朱砂描边语义」——
+ * 暖底 + 朱砂字 + 半粗，与选项 chips（rp-tpl / rp-scheme）一致；
+ * 不再使用实心填充，避免与主按钮争视觉焦点 */
 .rp-theme button.is-active {
-	background: var(--cinnabar);
-	color: #fff;
-}
-
-/* 深色主题：提亮后的朱砂（--cinnabar）压白字不足 4.5，激活钮改用深朱砂底（WCAG AA） */
-html[data-theme="dark"] .rp-theme button.is-active {
-	background: var(--cinnabar-deep);
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
+	font-weight: 600;
 }
 
 .rp-top-actions .rp-btn {
@@ -122,6 +125,9 @@ html[data-theme="dark"] .rp-theme button.is-active {
 /* 本地模式标记（U6）：未连 Go 内核时顶栏明示，避免误以为数据会跨设备 / 持久 */
 .rp-backend-chip {
 	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	padding: 4px 8px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
@@ -129,6 +135,21 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	color: var(--ink-soft);
 	font-size: var(--fs-sm);
 	cursor: help;
+	transition: border-color .14s ease, color .14s ease;
+}
+
+/* 状态不只靠文字：本地模式配灰点标记（status-with-mark） */
+.rp-backend-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--ink-faint);
+}
+
+.rp-backend-chip:hover {
+	border-color: var(--cinnabar);
+	color: var(--ink);
 }
 
 /* ---------- 主体：rail + 面板 + 预览 ---------- */
@@ -145,46 +166,112 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	min-height: 0;
 }
 
-/* rail：图标分类导航 */
+/* rail：图标+文字导航轨（展开 64 / 折叠 32） */
 .rp-rail {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	flex: 0 0 60px;
-	width: 60px;
-	padding: 10px 6px;
+	flex: 0 0 64px;
+	width: 64px;
+	padding: 8px 5px;
 	background: var(--sheet);
 	border-right: 1px solid var(--line);
 	overflow: auto;
 	transition: flex-basis .18s ease, width .18s ease, padding .18s ease;
 }
 
+/* 顶部品牌印章：点击回内容页；命中区 54×54（target-size，::after 外扩） */
+.rp-rail-brand {
+	display: flex;
+	position: relative;
+	align-items: center;
+	justify-content: center;
+	width: 54px;
+	height: 42px;
+	padding: 0;
+	border: 0;
+	border-radius: 10px;
+	background: none;
+	cursor: pointer;
+	transition: background-color .14s ease;
+}
+
+.rp-rail-brand:hover {
+	background: var(--ui-subtle);
+}
+
+.rp-rail-brand .rp-rail-seal {
+	transition: transform .14s ease;
+}
+
+.rp-rail-brand:hover .rp-rail-seal {
+	transform: scale(1.05);
+}
+
+.rp-rail-brand::after {
+	content: '';
+	position: absolute;
+	inset: -4px 0;
+}
+
+.rp-rail-seal {
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	font-size: var(--fs-lg);
+	box-shadow: none;
+}
+
+/* 分组细分隔线 */
+.rp-rail-divider {
+	width: 28px;
+	height: 1px;
+	margin: 3px auto;
+	background: var(--line);
+}
+
 .rp-rail-item {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 3px;
-	padding: 8px 2px;
-	border: 1px solid transparent;
+	justify-content: center;
+	gap: 4px;
+	position: relative;
+	width: 54px;
+	padding: 7px 3px;
+	border: 0;
 	border-radius: 8px;
 	background: none;
 	cursor: pointer;
 	color: var(--ink-soft);
 	font: inherit;
+	line-height: 1.2;
+	transition: color .14s ease, background-color .14s ease;
+}
+
+.rp-rail-item svg {
+	display: block;
+	width: 22px;
+	height: 22px;
+}
+
+.rp-rail-name {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-size: var(--fs-xs);
 	line-height: 1.2;
 }
 
 .rp-rail-item:hover {
 	color: var(--cinnabar);
-	background: var(--ui-active-warm);
+	background: var(--ui-subtle);
 }
 
 .rp-rail-item.is-current {
 	color: var(--cinnabar);
 	background: var(--ui-active-warm);
-	border-color: rgba(176, 58, 44, .28);
-	font-weight: 600;
 }
 
 .rp-rail-spacer {
@@ -192,75 +279,109 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	min-height: 8px;
 }
 
-.rp-rail-name {
-	white-space: nowrap;
+/* 导航组容器：brand / nav / fold 三段式的中段，独立承担项目间距 */
+.rp-rail-nav {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
 }
 
-/* rail 顶部折叠/展开钮：纯图标 + 悬停提示 */
+/* rail 底部折叠/展开钮：双 chevron，与 rail 图标同语言；命中区外扩 */
 .rp-rail-fold {
 	display: flex;
+	position: relative;
 	align-items: center;
 	justify-content: center;
-	width: 100%;
-	height: 22px;
-	margin-bottom: 4px;
+	width: 54px;
+	height: 36px;
+	margin-top: 2px;
 	padding: 0;
 	border: 0;
+	border-radius: 8px;
 	background: none;
 	cursor: pointer;
-	font: inherit;
-	font-size: var(--fs-md);
-	line-height: 1;
 	color: var(--ink-faint);
+	transition: color .14s ease, background-color .14s ease;
+}
+
+.rp-rail-fold::after {
+	content: '';
+	position: absolute;
+	inset: -2px 0;
+}
+
+.rp-rail-fold svg {
+	display: block;
 }
 
 .rp-rail-fold:hover {
 	color: var(--cinnabar);
+	background: var(--ui-subtle);
 }
 
-/* 折叠态：18px 细条，仅留图标；当前项以左侧指示条标记 */
+/* 折叠态：32px 纯图标窄轨；分隔线与文字标签隐藏、品牌印章缩小保留 */
 .rp-rail.is-collapsed {
-	flex: 0 0 18px;
-	width: 18px;
-	padding: 4px 0;
-	gap: 0;
+	flex: 0 0 32px;
+	width: 32px;
+	padding: 6px 3px;
+	gap: 3px;
 }
 
-.rp-rail.is-collapsed .rp-rail-spacer {
-	display: none;
+.rp-rail.is-collapsed .rp-rail-nav {
+	gap: 3px;
 }
 
-.rp-rail.is-collapsed .rp-rail-item {
-	position: relative;
-	padding: 7px 0;
-	border: 0;
-	border-radius: 0;
+.rp-rail.is-collapsed .rp-rail-brand {
+	width: 26px;
+	height: 26px;
 }
 
+.rp-rail.is-collapsed .rp-rail-brand::after {
+	inset: -3px;
+}
+
+.rp-rail.is-collapsed .rp-rail-seal {
+	width: 20px;
+	height: 20px;
+	border-radius: 5px;
+	font-size: var(--fs-xs);
+}
+
+.rp-rail.is-collapsed .rp-rail-divider,
 .rp-rail.is-collapsed .rp-rail-name {
 	display: none;
 }
 
-.rp-rail.is-collapsed .rp-rail-item.is-current {
-	background: none;
-	border-color: transparent;
+.rp-rail.is-collapsed .rp-rail-item {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	gap: 0;
+	border-radius: 8px;
 }
 
-.rp-rail.is-collapsed .rp-rail-item.is-current::before {
+/* 折叠态命中区 32px（26 视觉块 + 3px 外扩） */
+.rp-rail.is-collapsed .rp-rail-item::after {
 	content: '';
 	position: absolute;
-	left: 0;
-	top: 50%;
-	transform: translateY(-50%);
-	width: 3px;
-	height: 18px;
-	border-radius: 0 2px 2px 0;
-	background: var(--cinnabar);
+	inset: -3px;
 }
 
-/* 更多：rail 底部次级入口（关于 / 设置导入导出） */
-.rp-rail-more {
-	color: var(--ink-soft);
+.rp-rail.is-collapsed .rp-rail-item svg {
+	width: 19px;
+	height: 19px;
+}
+
+.rp-rail.is-collapsed .rp-rail-fold {
+	width: 26px;
+	height: 32px;
+	border-radius: 8px;
+}
+
+.rp-rail.is-collapsed .rp-rail-fold::after {
+	inset: -3px;
 }
 
 .rp-panel {
@@ -271,6 +392,11 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	padding: 16px;
 	background: var(--sheet);
 	border-right: 1px solid var(--line);
+}
+
+/* 面板可被程序聚焦（宽屏切页后焦点落入内容区），但不显示焦点环 */
+.rp-panel:focus {
+	outline: none;
 }
 
 /* 面板页头：标题 + 副标题（当前生效值） */
@@ -315,11 +441,70 @@ html[data-theme="dark"] .rp-theme button.is-active {
 }
 
 .rp-group-title {
+	position: relative;
 	margin: 0 0 8px;
+	padding-left: 10px;
 	font-size: var(--fs-sm);
 	font-weight: 600;
 	color: var(--ink-soft);
 	letter-spacing: .04em;
+}
+
+/* 分组标题左侧朱砂小竖条：与导航左色条区分（此处为扫读装饰） */
+.rp-group-title::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 3px;
+	height: 11px;
+	border-radius: 2px;
+	background: var(--cinnabar);
+}
+
+/* 面板内空状态（empty-next-step）：软圆底图标 + 标题 + 一句说明 + 行动按钮，
+ * 与预览区的大空态盒 .rp-empty 区分 */
+.rp-empty-note {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: 20px 10px;
+	color: var(--ink-faint);
+}
+
+.rp-empty-note .rp-empty-mark {
+	width: 48px;
+	height: 48px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: var(--ui-subtle);
+	color: var(--ink-faint);
+}
+
+.rp-empty-note .rp-empty-mark svg {
+	display: block;
+}
+
+.rp-empty-note .rp-empty-title {
+	margin: 4px 0 0;
+	font-size: var(--fs-md);
+	font-weight: 600;
+	color: var(--ink);
+	text-align: center;
+}
+
+.rp-empty-note p {
+	margin: 0;
+	font-size: var(--fs-sm);
+	text-align: center;
+}
+
+.rp-empty-note .rp-actions {
+	margin-top: 12px;
 }
 
 .rp-field {
@@ -331,6 +516,23 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	margin-bottom: 4px;
 	font-size: var(--fs-md);
 	color: var(--ink);
+}
+
+/* 下拉框：隐藏原生箭头，换中性灰 chevron（两套主题下都清晰，不随 DPI 模糊） */
+select.rp-input {
+	appearance: none;
+	-webkit-appearance: none;
+	padding-right: 30px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' fill='none' stroke='%238a857c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+}
+
+/* 数值型短输入（端口 / 截取字数）统一宽度，替代逐处内联尺寸。
+ * 双类选择器必须放在 .rp-input{width:100%} 之后仍生效（同单类时后者会覆盖 width） */
+.rp-input.rp-input-num {
+	width: 96px; /* 容得下「当前 N 字」与 number spinner，不与相邻按钮挤 */
+	flex: none;
 }
 
 .rp-input,
@@ -348,6 +550,13 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-textarea {
 	min-height: 92px;
 	resize: vertical;
+}
+
+/* 输入区 hover：边框提亮一档（与 .rp-btn:hover 家族一致）；聚焦时不抢焦点态 */
+.rp-input:hover:not(:focus),
+.rp-textarea:hover:not(:focus),
+select.rp-input:hover:not(:focus) {
+	border-color: var(--ink-faint);
 }
 
 /* 四向边距：2×2 网格，标签在输入框上方 */
@@ -371,14 +580,61 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	gap: 8px;
 }
 
-.rp-range {
-	flex: 1;
+.rp-check input[type="checkbox"] {
 	accent-color: var(--cinnabar);
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	flex: none;
+	cursor: pointer;
 }
 
-/* 禁用滑杆（如「每行格数」在重复字模式下）：降权颜色 + 禁用光标，避免看起来仍可拖 */
+.rp-range {
+	flex: 1;
+	-webkit-appearance: none;
+	appearance: none;
+	height: 22px;
+	margin: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+/* 轨道 / 滑块自行绘制：原生细轨 + 大圆片在不同内核观感不一，统一到设计令牌 */
+.rp-range::-webkit-slider-runnable-track {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--ink-faint);
+}
+
+.rp-range::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 16px;
+	height: 16px;
+	margin-top: -6px;
+	border: 2px solid var(--sheet);
+	border-radius: 50%;
+	background: var(--cinnabar);
+	box-shadow: 0 1px 3px rgba(20, 18, 14, .28);
+}
+
+.rp-range::-moz-range-track {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--ink-faint);
+}
+
+.rp-range::-moz-range-thumb {
+	width: 12px;
+	height: 12px;
+	border: 2px solid var(--sheet);
+	border-radius: 50%;
+	background: var(--cinnabar);
+	box-shadow: 0 1px 3px rgba(20, 18, 14, .28);
+}
+
+/* 禁用滑杆（如「每行格数」在重复字模式下）：整体降权 + 禁用光标，避免看起来仍可拖 */
 .rp-range:disabled {
-	accent-color: var(--ink-faint);
+	opacity: .5;
 	cursor: not-allowed;
 }
 
@@ -399,7 +655,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 
 .rp-tab {
 	flex: 1 1 0;
-	padding: 7px 2px 8px;
+	padding: 8px 2px 9px;
 	margin-bottom: -1px;
 	border: none;
 	border-bottom: 2px solid transparent;
@@ -409,6 +665,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	text-align: center;
 	color: var(--ink-soft);
 	cursor: pointer;
+	transition: color .14s ease, border-color .14s ease;
 }
 
 .rp-tab:hover {
@@ -550,20 +807,35 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-swatches {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 10px;
 }
 
 .rp-swatches button {
+	position: relative;
 	width: 26px;
 	height: 26px;
 	padding: 0;
 	border: 2px solid transparent;
 	border-radius: 50%;
 	cursor: pointer;
+	transition: transform .12s ease, box-shadow .14s ease, border-color .14s ease;
 }
 
+/* 色板命中区：视觉 26px，点击热区 36px（target-size）；间距 10px 保证不相叠 */
+.rp-swatches button::after {
+	content: '';
+	position: absolute;
+	inset: -5px;
+}
+
+.rp-swatches button:hover {
+	transform: scale(1.1);
+}
+
+/* 选中：色点 + 空气缝 + 朱砂外环（比单纯描边更醒目） */
 .rp-swatches button.is-active {
-	border-color: var(--ink);
+	border-color: transparent;
+	box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--cinnabar);
 }
 
 /* 描红「自动」= 同范字色减半透明度：整块半透明表示 */
@@ -596,9 +868,9 @@ html[data-theme="dark"] .rp-theme button.is-active {
 }
 
 .rp-zg-btn.is-active {
-	border-color: var(--ink);
-	color: var(--ink);
-	background: var(--ui-active);
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
+	background: var(--ui-active-warm);
 }
 
 .rp-zg-icon {
@@ -609,8 +881,16 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	background-size: contain;
 }
 
+/* 名称允许换行居中：长名（如「田字格+拼音条」）不再单侧溢出压住邻卡 */
 .rp-zg-name {
-	white-space: nowrap;
+	width: 100%;
+	min-height: 2.4em; /* 单行名垂直居中、双行名撑高，网格卡片等高 */
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: break-word;
 }
 
 /* 推荐搭配 chips */
@@ -630,12 +910,14 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	font: inherit;
 	font-size: var(--fs-sm);
 	color: var(--ink);
+	transition: border-color .14s ease, background-color .14s ease, color .14s ease;
 }
 
 .rp-scheme-btn:hover,
 .rp-sample-cat:hover {
 	border-color: var(--cinnabar);
 	color: var(--cinnabar);
+	background: var(--ui-subtle);
 }
 
 /* 快捷形态当前态 */
@@ -650,7 +932,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-sample-list {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	/* 配合星标命中区外扩 3px，行间保持 ≥6px 避免热区重叠 */
+	gap: 6px;
 	max-height: 260px;
 	overflow-y: auto;
 }
@@ -658,7 +941,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-sample-item {
 	display: flex;
 	align-items: stretch;
-	gap: 4px;
+	gap: 8px;
 }
 
 .rp-sample-main {
@@ -675,8 +958,21 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	text-align: left;
 }
 
-.rp-sample-main:hover {
+/* 交互卡片/选项悬停：全 app 统一为「朱砂描边 + 浅底」反馈（与选中态同族），
+ * 避免同类控件各自一套（红边 / 灰边 / 仅文字） */
+.rp-tpl button,
+.rp-zg-btn,
+.rp-sample-main,
+.rp-docs-main {
+	transition: border-color .14s ease, background-color .14s ease;
+}
+
+.rp-tpl button:hover,
+.rp-zg-btn:hover,
+.rp-sample-main:hover,
+.rp-docs-main:hover:not(:disabled) {
 	border-color: var(--cinnabar);
+	background: var(--ui-subtle);
 }
 
 .rp-sample-name {
@@ -695,6 +991,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 }
 
 .rp-sample-star {
+	position: relative;
 	flex: none;
 	width: 30px;
 	display: inline-flex;
@@ -705,6 +1002,13 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	background: transparent;
 	cursor: pointer;
 	color: var(--ink-faint);
+}
+
+/* 星标命中区：视觉 30px，点击热区 36px（target-size） */
+.rp-sample-star::after {
+	content: '';
+	position: absolute;
+	inset: -3px;
 }
 
 .rp-sample-star:hover {
@@ -739,13 +1043,27 @@ html[data-theme="dark"] .rp-theme button.is-active {
 }
 
 .rp-color-input {
-	width: 40px;
-	height: 30px;
+	width: 26px;
+	height: 26px;
 	padding: 0;
-	border: 1px solid var(--line);
-	border-radius: 6px;
+	border: 2px dashed var(--line-strong, var(--line));
+	border-radius: 50%;
 	background: transparent;
 	cursor: pointer;
+}
+
+.rp-color-input::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.rp-color-input::-webkit-color-swatch {
+	border: 0;
+	border-radius: 50%;
+}
+
+/* 相邻两组动作之间留出节奏（如字帖页「打开/另存为」与「搜索/刷新」） */
+.rp-actions + .rp-actions {
+	margin-top: 8px;
 }
 
 .rp-check {
@@ -773,6 +1091,11 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	color: var(--ink);
 	list-style: none;
 	user-select: none;
+	transition: color .14s ease;
+}
+
+.rp-fold > summary:hover {
+	color: var(--cinnabar);
 }
 
 .rp-fold > summary::-webkit-details-marker {
@@ -813,15 +1136,23 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	cursor: pointer;
 	font: inherit;
 	font-size: var(--fs-md);
+	transition: background-color .14s ease, color .14s ease;
 }
 
 .rp-seg button:last-child {
 	border-right: 0;
 }
 
+/* 未选中段 hover：暖底 + 朱砂字预告选中态 */
+.rp-seg button:hover:not(.is-active) {
+	background: var(--ui-subtle);
+	color: var(--cinnabar);
+}
+
 .rp-seg button.is-active {
-	background: var(--cinnabar);
-	color: #fff;
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
+	font-weight: 600;
 }
 
 /* ---------- 输出操作 ---------- */
@@ -832,10 +1163,24 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	gap: 12px;
 }
 
+/* 紧凑动作行（接入区的「测试连接 / 保存 / 清除」）：输入框独占一行后，
+ * 三个动作等宽密排；min-width 归零否则 239px 列宽放不下一行三个 */
+.rp-actions-compact {
+	margin-top: 8px;
+	gap: 8px;
+}
+
+.rp-actions-compact .rp-btn {
+	flex: 1 1 0%;
+	min-width: 0;
+	padding: 6px 4px;
+	font-size: var(--fs-sm);
+}
+
 .rp-btn {
 	flex: 1;
 	min-width: 84px;
-	padding: 8px 12px;
+	padding: 6px 12px;
 	border: 1px solid var(--line);
 	border-radius: 6px;
 	background: var(--sheet);
@@ -843,6 +1188,12 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	font: inherit;
 	font-size: var(--fs-md);
 	color: var(--ink);
+	transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .07s ease-out;
+}
+
+/* 按压反馈：轻微下沉；禁用态不响应 */
+.rp-btn:not(:disabled):active {
+	transform: translateY(1px);
 }
 
 .rp-btn:hover {
@@ -882,7 +1233,55 @@ html[data-theme="dark"] .rp-theme button.is-active {
 
 .rp-btn:disabled {
 	opacity: .6;
-	cursor: default;
+	cursor: not-allowed;
+}
+
+/* 文件选择按钮（label + 透明 input）：禁用态与 button 看齐 */
+.rp-file-btn.is-disabled {
+	opacity: .6;
+	cursor: not-allowed;
+}
+
+/* 图标操作钮：空间受限区域（面板列宽 / 行内工具组）用纯图标 + title 提示，
+ * hover / 焦点语言与全应用统一（朱砂描边 + 暖底） */
+.rp-icon-btn {
+	display: inline-flex;
+	position: relative;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--sheet);
+	color: var(--ink-soft);
+	cursor: pointer;
+	transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+}
+
+/* 命中区：视觉保持 28px，点击热区外扩到 36px（ui-polish-audit target-size），
+ * 相邻操作区间距同步 ≥10px 避免热区重叠 */
+.rp-icon-btn::after {
+	content: '';
+	position: absolute;
+	inset: -5px;
+}
+
+.rp-icon-btn:hover:not(:disabled) {
+	border-color: var(--cinnabar);
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
+}
+
+.rp-icon-btn:focus-visible {
+	outline: 2px solid var(--cinnabar);
+	outline-offset: 2px;
+}
+
+.rp-icon-btn:disabled {
+	color: var(--ink-faint);
+	cursor: not-allowed;
 }
 
 .rp-hint-note {
@@ -968,21 +1367,35 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	display: none;
 }
 
-/* 键盘焦点可见（P2-10）：面板控件统一轮廓，深色下默认轮廓不稳定 */
+/* 键盘焦点可见（P2-10）：面板控件统一轮廓，深色下默认轮廓不稳定。
+ * 覆盖顶栏分段控件 / 胶囊 chips / 滑杆 / 取色器 / 恢复按钮等漏项 */
 .rp-btn:focus-visible,
 .rp-input:focus-visible,
 .rp-textarea:focus-visible,
-.rp-rail-item:focus-visible,
-.rp-rail-fold:focus-visible,
+	.rp-rail-item:focus-visible,
+	.rp-rail-brand:focus-visible,
+	.rp-rail-fold:focus-visible,
 .rp-panel-close:focus-visible,
 .rp-fold>summary:focus-visible,
 .rp-tpl button:focus-visible,
 .rp-zg-btn:focus-visible,
 .rp-swatches button:focus-visible,
 .rp-seg button:focus-visible,
-.rp-link:focus-visible {
+.rp-link:focus-visible,
+.rp-theme button:focus-visible,
+.rp-scheme-btn:focus-visible,
+.rp-sample-cat:focus-visible,
+.rp-reset-btn:focus-visible,
+.rp-color-input:focus-visible,
+.rp-range:focus-visible {
 	outline: 2px solid var(--cinnabar);
 	outline-offset: 2px;
+}
+
+/* 分段容器 overflow:hidden 会裁掉外描边，焦点轮廓改内描边 */
+.rp-theme button:focus-visible,
+.rp-seg button:focus-visible {
+	outline-offset: -2px;
 }
 
 .rp-link {
@@ -993,10 +1406,21 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	font: inherit;
 	font-size: var(--fs-sm);
 	color: var(--cinnabar);
+	transition: color .14s ease;
 }
 
 .rp-link:hover {
 	text-decoration: underline;
+}
+
+/* aria-disabled（非原生 disabled，保留 tooltip 与点击反馈）时的弱化外观 */
+.rp-link.is-disabled {
+	opacity: .45;
+	cursor: default;
+}
+
+.rp-link.is-disabled:hover {
+	text-decoration: none;
 }
 
 /* 字体管理器（T3.3） */
@@ -1031,15 +1455,25 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	gap: 8px;
 	padding: 6px 0;
 	border-bottom: 1px solid var(--line);
+	transition: background-color .14s ease;
 }
 
+/* 字体列表选中：暖底 + 左侧朱砂条（列表项选中惯例） */
 .rp-font-item.is-active {
 	background: var(--ui-active-warm);
+	box-shadow: inset 2px 0 0 var(--cinnabar);
 }
 
+.rp-font-item:hover:not(.is-active) {
+	background: var(--ui-subtle);
+	/* 行左侧细灰条：hover 即时反馈（选中态则是朱砂条 + 暖底，语义区分） */
+	box-shadow: inset 2px 0 0 var(--ink-faint);
+}
+
+/* 停用字体：降低前景对比而非整块淡化，保证名字仍可读（readable-disabled） */
 .rp-font-item.is-disabled .rp-font-preview,
 .rp-font-item.is-disabled .rp-font-name {
-	opacity: .45;
+	color: var(--ink-faint);
 }
 
 .rp-font-preview {
@@ -1077,7 +1511,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-font-ops {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	/* 图标钮命中区外扩 5px，间距 ≥10px 避免热区重叠 */
+	gap: 10px;
 	margin-left: auto;
 }
 
@@ -1086,6 +1521,20 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	min-width: 56px;
 	padding: 4px 8px;
 	font-size: var(--fs-sm);
+}
+
+/* 行内编辑态（改名 / 标签）：输入框收缩占剩余宽，确定 / 取消不换行。
+ * basis 取 0：input 的 HTML size 属性会让 max-content 接近整行（实测 189px），
+ * auto 基准会把两个按钮挤出换行 */
+.rp-font-ops .rp-input {
+	flex: 1 1 0%;
+	width: auto;
+	min-width: 0;
+}
+
+/* 编辑态操作钮再收一档，保证「输入 + 确定 + 取消」单行放下（239px 列宽） */
+.rp-font-ops:has(.rp-input) .rp-btn {
+	min-width: 44px;
 }
 
 /* ---------- 右：预览 ---------- */
@@ -1106,6 +1555,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
+	/* 为右下角缩放条预留空间：避免常驻浮层遮挡页脚（删去本页 / 与下页合并） */
+	padding-bottom: 84px;
 }
 
 /* 每页一张 A4 比例纸卡片 + 页码，打印时按卡片分页 */
@@ -1178,13 +1629,14 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	padding: 4px;
 	background: var(--sheet);
 	border: 1px solid var(--line);
-	border-radius: 10px;
+	border-radius: 8px;
 	box-shadow: var(--shadow);
 }
 
 .rp-zoom-btn,
 .rp-zoom-pct,
 .rp-zoom-fit {
+	position: relative;
 	font: inherit;
 	color: var(--ink);
 	background: none;
@@ -1192,10 +1644,20 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	cursor: pointer;
 }
 
+/* 命中区：视觉保持 28px，热区外扩到 36px（ui-polish-audit target-size）；
+ * zoombar 内相邻间距 2px + 两侧各 4px = 10px，热区不重叠 */
+.rp-zoom-btn::after,
+.rp-zoom-pct::after,
+.rp-zoom-fit::after {
+	content: '';
+	position: absolute;
+	inset: -4px;
+}
+
 .rp-zoom-btn {
 	width: 28px;
 	height: 28px;
-	border-radius: 7px;
+	border-radius: 6px;
 	font-size: var(--fs-xl);
 	line-height: 1;
 	display: inline-flex;
@@ -1212,15 +1674,14 @@ html[data-theme="dark"] .rp-theme button.is-active {
 
 .rp-zoom-btn:disabled {
 	color: var(--ink-faint);
-	opacity: .5;
-	cursor: default;
+	cursor: not-allowed;
 }
 
 .rp-zoom-pct {
 	min-width: 52px;
 	height: 28px;
 	padding: 0 6px;
-	border-radius: 7px;
+	border-radius: 6px;
 	font-size: var(--fs-sm);
 	text-align: center;
 }
@@ -1240,7 +1701,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 .rp-zoom-fit {
 	height: 28px;
 	padding: 0 10px;
-	border-radius: 7px;
+	border-radius: 6px;
 	font-size: var(--fs-sm);
 	color: var(--ink-soft);
 }
@@ -1317,6 +1778,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	.rp-preview-scroll {
 		display: block;
 		overflow: visible;
+		padding-bottom: 0; /* 屏幕预留的缩放条空间不参与打印分页 */
 	}
 
 	.rp {
@@ -1397,21 +1859,28 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	animation: rp-toast-in .18s ease-out;
 }
 
-.rp-toast-success { border-left-color: #2f9e63; }
-.rp-toast-error { border-left-color: #b03a2c; }
-.rp-toast-info { border-left-color: #6b7280; }
+.rp-toast-success { border-left-color: var(--success); }
+.rp-toast-error { border-left-color: var(--cinnabar); }
+.rp-toast-info { border-left-color: var(--info); }
 
 .rp-toast-text { flex: 1; }
 
 .rp-toast-action {
 	padding: 2px 8px;
-	border: 1px solid #b03a2c;
+	border: 1px solid var(--cinnabar);
 	border-radius: 4px;
 	background: none;
-	color: #b03a2c;
+	color: var(--cinnabar);
 	cursor: pointer;
 	font: inherit;
 	font-size: var(--fs-sm);
+	transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+/* hover：暖底反馈；文字/描边保持 --cinnabar（深色主题的 --cinnabar-deep 偏暗，
+ * 用作文字色对比度不足，故不随主题加深） */
+.rp-toast-action:hover {
+	background: var(--ui-active-warm);
 }
 
 .rp-toast-close {
@@ -1422,6 +1891,11 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	font-size: var(--fs-lg);
 	line-height: 1;
 	color: var(--ink-faint);
+	transition: color .14s ease;
+}
+
+.rp-toast-close:hover {
+	color: var(--cinnabar);
 }
 
 @keyframes rp-toast-in {
@@ -1431,6 +1905,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 
 @media (prefers-reduced-motion: reduce) {
 	.rp-toast { animation: none; }
+	.rp-btn, .rp-link, .rp-icon-btn { transition: none; }
+	.rp-scrim, .rp-modal { animation: none; }
 }
 
 /* 窄屏抽屉控件（P1-4）：默认隐藏，≤720px 启用 */
@@ -1452,6 +1928,14 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	font: inherit;
 	font-size: var(--fs-lg);
 	line-height: 1;
+	transition: background-color .14s ease, color .14s ease, border-color .14s ease;
+}
+
+/* hover：与 toast / overlay 关闭钮同一家族（暖底 + 朱砂） */
+.rp-panel-close:hover {
+	background: var(--ui-active-warm);
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
 }
 
 /* 窄屏（L3）：rail 常驻 44px 图标条，面板变为覆盖式抽屉（P1-4） */
@@ -1482,31 +1966,53 @@ html[data-theme="dark"] .rp-theme button.is-active {
 		gap: 2px;
 	}
 
-	/* 窄屏抽屉模式下折叠态不生效：隐藏折叠钮，恢复「更多」可见布局 */
+	/* 窄屏抽屉模式下折叠态不生效：隐藏折叠钮，恢复分组与品牌布局 */
 	.rp-rail-fold {
 		display: none;
 	}
 
-	.rp-rail.is-collapsed .rp-rail-spacer {
-		display: block;
+	/* 窄屏 = 纯图标条：隐藏文字标签，item/印章缩到 36 */
+	.rp-rail .rp-rail-name,
+	.rp-rail.is-collapsed .rp-rail-name {
+		display: none;
 	}
 
+	.rp-rail .rp-rail-brand,
+	.rp-rail.is-collapsed .rp-rail-brand {
+		width: 36px;
+		height: 36px;
+	}
+
+	.rp-rail .rp-rail-brand::after,
+	.rp-rail.is-collapsed .rp-rail-brand::after {
+		inset: 0;
+	}
+
+	.rp-rail .rp-rail-seal,
+	.rp-rail.is-collapsed .rp-rail-seal {
+		width: 24px;
+		height: 24px;
+		font-size: var(--fs-md);
+	}
+
+	.rp-rail .rp-rail-item,
 	.rp-rail.is-collapsed .rp-rail-item {
-		padding: 8px 2px;
-		border: 1px solid transparent;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		gap: 0;
+		border-radius: 10px;
 	}
 
-	.rp-rail.is-collapsed .rp-rail-item.is-current {
-		background: var(--ui-active-warm);
-		border-color: rgba(176, 58, 44, .28);
+	.rp-rail .rp-rail-item::after,
+	.rp-rail.is-collapsed .rp-rail-item::after {
+		inset: 0;
 	}
 
-	.rp-rail.is-collapsed .rp-rail-item.is-current::before {
-		display: none;
-	}
-
-	.rp-rail-name {
-		display: none;
+	.rp-rail .rp-rail-item svg,
+	.rp-rail.is-collapsed .rp-rail-item svg {
+		width: 22px;
+		height: 22px;
 	}
 
 	/* 面板 = 覆盖式抽屉：默认收起，点 rail 分类打开 */
@@ -1582,7 +2088,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 
 /* ---------- 分享二维码浮层（D4） ---------- */
 
-.rp-shareqr-scrim {
+/* 通用浮层遮罩：所有模态框（分享二维码 / 预设导入等）共用一套 */
+.rp-scrim {
 	position: fixed;
 	inset: 0;
 	background: rgba(28, 26, 22, .5);
@@ -1592,10 +2099,11 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	z-index: 30;
 }
 
-.rp-shareqr-modal {
+/* 通用模态容器：窄型 320（二维码），宽型 420（导入预设） */
+.rp-modal {
 	background: var(--sheet);
 	border: 1px solid var(--line);
-	border-radius: 12px;
+	border-radius: 10px;
 	padding: 20px 22px;
 	max-width: 320px;
 	width: calc(100vw - 48px);
@@ -1603,13 +2111,41 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	box-shadow: 0 12px 32px rgba(20, 18, 14, .25);
 }
 
-.rp-shareqr-title {
+.rp-modal--wide {
+	max-width: 420px;
+	text-align: left;
+}
+
+.rp-modal-title {
 	margin: 0 0 4px;
 	font-size: var(--fs-lg);
 }
 
+/* 浮层入场：遮罩淡入 + 卡片轻微上浮，与 toast 的滑入同一节奏 */
+@keyframes rp-scrim-in {
+	from { opacity: 0; }
+}
+
+@keyframes rp-modal-in {
+	from { opacity: 0; transform: translateY(8px); }
+}
+
+.rp-scrim {
+	animation: rp-scrim-in .16s ease-out;
+}
+
+.rp-modal {
+	animation: rp-modal-in .18s cubic-bezier(.2, .8, .3, 1);
+}
+
 .rp-shareqr-canvas {
 	display: block;
+	/* 显示尺寸锁定：canvas 的 attr 尺寸会随 dpr 放大（高分屏下若跟 attr 走会超出浮层），
+	 * 因此显式约束 CSS 尺寸并允许窄浮层内收缩 */
+	width: 260px;
+	max-width: 100%;
+	height: auto;
+	aspect-ratio: 1 / 1;
 	margin: 12px auto;
 	image-rendering: pixelated;
 	background: #fff;
@@ -1637,7 +2173,8 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	list-style: none;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	/* 行距 8px：列表行呼吸感（anti-slop row-gap），同屏≥3 行时不挤成一块 */
+	gap: 8px;
 }
 
 .rp-docs-row {
@@ -1647,10 +2184,12 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	width: 100%;
 }
 
+/* 单列纵排而非两列网格：272px 面板列宽下，「标题 | 字数日期」并排会把
+ * 标题列压到 0 宽（实测 94px 内容区装不下 meta 82px）；纵排逐行可读 */
 .rp-docs-main {
 	display: grid;
-	grid-template-columns: 1fr auto;
-	gap: 2px 10px;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1px 10px;
 	flex: 1;
 	min-width: 0;
 	padding: 8px 10px;
@@ -1661,10 +2200,12 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	color: inherit;
 	font: inherit;
 	cursor: pointer;
+	transition: border-color .14s ease, background-color .14s ease;
 }
 
 .rp-docs-main:hover:not(:disabled) {
-	border-color: var(--ink-faint);
+	border-color: var(--cinnabar);
+	background: var(--ui-subtle);
 }
 
 /* 打开中：与全应用 busy 态一致（禁用 + spinner 文案），不再只有隐式 class */
@@ -1683,8 +2224,16 @@ html[data-theme="dark"] .rp-theme button.is-active {
 
 .rp-docs-actions {
 	display: flex;
-	gap: 4px;
+	/* ≥10px：配合 .rp-icon-btn 外扩 5px 命中区，相邻热区恰好相切不重叠 */
+	gap: 10px;
 	flex-shrink: 0;
+}
+
+/* 条目操作区的小按钮不参与 .rp-btn 的「动作组等分」：
+ * 否则 3 个 min-width:84px 会撑破 272px 面板列宽（实测 260px > 行宽 239px） */
+.rp-docs-actions .rp-btn {
+	flex: none;
+	min-width: auto;
 }
 
 .rp-btn-sm {
@@ -1692,28 +2241,65 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	font-size: var(--fs-xs);
 }
 
-.rp-docs-deleteline {
+/* 通用确认条：危险操作（清空 / 删除）的二次确认共用同一容器语言。
+ * 纵向两行而非横向 space-between：面板列宽较窄时，横排会让两个按钮占满整行、
+ * 说明文字被挤到 min-content（竖排换行）；纵排在任意宽度下都稳定可读。 */
+.rp-confirm-bar {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 8px 10px;
 	border: 1px dashed var(--cinnabar);
 	border-radius: 6px;
-	padding: 6px 10px;
+	background: rgba(197, 62, 53, .05);
+}
+
+.rp-confirm-text {
+	font-size: var(--fs-sm);
+	line-height: 1.4;
+}
+
+.rp-confirm-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 .rp-docs-title {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
 	font-size: var(--fs-md);
 	font-weight: 600;
+}
+
+/* 标题本体可收缩截断；字数作为弱化计数靠右，不参与省略 */
+.rp-docs-name {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+.rp-docs-count {
+	flex: none;
+	margin-left: auto;
+	font-size: var(--fs-xs);
+	font-weight: 400;
+	color: var(--ink-faint);
+}
+
 .rp-docs-meta {
 	font-size: var(--fs-xs);
-	color: var(--ink-faint);
-	text-align: right;
+	color: var(--ink-soft);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .rp-docs-path {
-	grid-column: 1 / -1;
 	font-size: var(--fs-xs);
 	color: var(--ink-faint);
 	overflow: hidden;
@@ -1758,8 +2344,23 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	color: var(--ink-faint);
 }
 
+.rp-star:not(.is-on):hover {
+	color: var(--cinnabar);
+}
+
 .rp-star.is-on {
-	color: #C9930A;
+	color: var(--star);
+}
+
+/* 星标为线性图标：未收藏描边，已收藏填充（--star）；尺寸对齐 .rp-icon-btn */
+.rp-star svg {
+	display: block;
+	width: 13px;
+	height: 13px;
+}
+
+.rp-star.is-on svg {
+	fill: currentColor;
 }
 
 /* 字体管理：搜索/排序/标签筛选与行内标签（F-a/F-b） */
@@ -1818,27 +2419,7 @@ html[data-theme="dark"] .rp-theme button.is-active {
 }
 
 /* 预设导入浮层（P-a） */
-.rp-presetio-scrim {
-	position: fixed;
-	inset: 0;
-	background: rgba(28, 26, 22, .5);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	z-index: 30;
-}
-
-.rp-presetio-modal {
-	background: var(--sheet);
-	border: 1px solid var(--line);
-	border-radius: 12px;
-	padding: 20px 22px;
-	max-width: 420px;
-	width: calc(100vw - 48px);
-	text-align: left;
-	box-shadow: 0 12px 32px rgba(20, 18, 14, .25);
-}
-
+/* 预设导入浮层的文本域：宽度随宽型模态 */
 .rp-presetio-text {
 	width: 100%;
 	min-height: 88px;
@@ -1854,4 +2435,16 @@ html[data-theme="dark"] .rp-theme button.is-active {
 	margin-top: 6px;
 	/* 预览纸恒亮（打印友好）：纸面控件重置为明色朱砂，避免深色主题下提亮朱砂压白底不足 4.5 */
 	--cinnabar: #B03A2C;
+}
+
+/* ---------- 深色主题补丁（美化打磨 B 轮） ---------- */
+
+/* 印章白字压深色朱砂对比度不足（约 3.4:1），改用主按钮同口径深朱砂（≥7:1） */
+html[data-theme="dark"] .rp-seal {
+	background: var(--cinnabar-deep);
+}
+
+/* 确认条浅红底在深色下几乎不可见，改用提亮的朱砂低透明底 */
+html[data-theme="dark"] .rp-confirm-bar {
+	background: rgba(217, 106, 91, .10);
 }

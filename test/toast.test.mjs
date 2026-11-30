@@ -43,4 +43,12 @@ assert.strictEqual(typeof state.toasts[1].action.onClick, 'function');
 state = reducer(state, dismissToast(99999));
 assert.strictEqual(state.toasts.length, 2);
 
-console.log('toast slice 测试通过（7 断言）');
+/* 堆叠上限：最多 3 条，超出时丢弃最旧、保留最新 */
+for (var i = 0; i < 5; i++) {
+	state = reducer(state, pushToast({ text: '提示 ' + i }));
+}
+assert.strictEqual(state.toasts.length, 3);
+assert.strictEqual(state.toasts[0].text, '提示 2');
+assert.strictEqual(state.toasts[2].text, '提示 4');
+
+console.log('toast slice 测试通过（8 断言）');

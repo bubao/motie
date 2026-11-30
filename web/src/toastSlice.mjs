@@ -21,6 +21,8 @@ const toastSlice = createSlice({
 				text: String(t.text || ''),
 				action: t.action || null
 			});
+			/* 堆叠上限 3 条：连续失败 / 批量导入汇总时避免提示占满屏幕 */
+			if (state.toasts.length > TOAST_MAX) state.toasts.splice(0, state.toasts.length - TOAST_MAX);
 		},
 		dismissToast: function (state, action) {
 			state.toasts = state.toasts.filter(function (t) { return t.id !== action.payload; });
@@ -34,6 +36,8 @@ const toastSlice = createSlice({
 
 export var TOAST_AUTOHIDE_MS = 3500;
 export var TOAST_TYPES = ['success', 'error', 'info'];
+/* 同屏最多保留的提示条数（旧的静默丢弃，新的永远可见） */
+export var TOAST_MAX = 3;
 
 export const { pushToast, dismissToast, setBackendMode } = toastSlice.actions;
 export default toastSlice.reducer;

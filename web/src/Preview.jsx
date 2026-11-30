@@ -37,6 +37,11 @@ function mmFloorPx(value) { return Math.floor(mmNum(value)) + 'px'; }
 var ZOOM_MIN = 0.3;
 var ZOOM_MAX = 2.5;
 var ZOOM_STEP = 0.1;
+/* 每页之间的屏幕间距（px）：须与 styles.css .rp-page{margin-bottom} 保持一致 */
+var PAGE_GAP_PX = 20;
+/* 页标题字号默认倍率（‰，相对格宽）；落款字号倍率（格宽的小数倍） */
+var PAGE_TITLE_SCALE_DEFAULT = 42;
+var SIGNATURE_SCALE = 0.36;
 function clampZoom(v) { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v)); }
 
 /**
@@ -107,12 +112,20 @@ export function Preview({ pinyinReady, printRange }) {
 	const layout = useSheetLayout(config);
 	const pageCount = layout.pages.length;
 
-	/* 打印范围（D3）：解析面板输入；非法文本仅提示，不改动其他状态 */
+	/* 打印范围（D3）：解析面板输入；非法文本仅提示，不改动其他状态。
+	 * 错误文案相同不重复弹（内容变化导致页数减少时避免连续刷屏）。 */	
+	var lastRangeErrRef = useRef('');
 	useEffect(function () {
 		var parsed = parsePageRange(printRange, pageCount);
 		printRangeRef.current = parsed;
 		if (parsed.invalid) {
-			dispatch(pushToast({ type: 'error', text: '打印范围无效：请用「2」或「1,3-5」形式，且不超过总页数 ' + pageCount + '。' }));
+			var msg = '打印范围无效：请用「2」或「1,3-5」形式，且不超过总页数 ' + pageCount + '。';
+			if (lastRangeErrRef.current !== msg) {
+				lastRangeErrRef.current = msg;
+				dispatch(pushToast({ type: 'error', text: msg }));
+			}
+		} else {
+			lastRangeErrRef.current = '';
 		}
 	}, [printRange, pageCount, dispatch]);
 
@@ -164,7 +177,6 @@ export function Preview({ pinyinReady, printRange }) {
 	const sheetWNum = mmNum(config.Page.width);
 	const sheetHNum = mmNum(config.Page.height);
 	const sheetWpx = mmPx(config.Page.width);
-	const sheetHpx = mmPx(config.Page.height);
 	/* 打印内容区高度（mm）：页高 − 上下页边距，用于页底页码定位（P1-5） */
 	const printContentMm = Math.max(1, config.Page.height - config.Margin.top - config.Margin.bottom);
 
@@ -193,12 +205,14 @@ export function Preview({ pinyinReady, printRange }) {
 		if (!root) return { 0: true };
 		var pageH = sheetHNum * scaleRef.current;
 		if (!(pageH > 0)) return { 0: true };
+		/* .rp-page 非末页带 20px 页间距，分页几何必须计入（否则 afterprint 恢复时误判可见页 → 空白页） */
+		var stride = pageH + PAGE_GAP_PX;
 		var view = root.clientHeight;
 		var top = root.scrollTop;
 		var bottom = root.scrollTop + (view > 0 ? view : pageH);
 		var out = {};
 		for (var i = 0; i < pageCount; i++) {
-			var start = i * pageH;
+			var start = i * stride;
 			if (start + pageH > top && start < bottom) out[i] = true;
 		}
 		return out;
@@ -286,18 +300,6 @@ export function Preview({ pinyinReady, printRange }) {
 		root.addEventListener('wheel', onWheel, { passive: false });
 		return function () { root.removeEventListener('wheel', onWheel); };
 	}, []);
-
-	/* 动态 @page 边距：跟随配置，保证打印与屏幕一致 */
-	useEffect(function () {
-		var m = config.Margin;
-		var el = document.getElementById('zitie-page-margin');
-		if (!el) {
-			el = document.createElement('style');
-			el.id = 'zitie-page-margin';
-			(document.head || document.documentElement).appendChild(el);
-		}
-		el.textContent = '@page{size:' + config.Page.width + 'mm ' + config.Page.height + 'mm;margin:' + m.top + 'mm ' + m.right + 'mm ' + m.bottom + 'mm ' + m.left + 'mm;}';
-	}, [config.Page.width, config.Page.height, config.Margin.top, config.Margin.right, config.Margin.bottom, config.Margin.left]);
 
 	/* 打印缩放（C-f）：仅打印生效，避免页宽超出纸张可打印区导致右侧裁切 */
 	const printZoom = printScaleOf(config);
@@ -608,8 +610,8 @@ export function Preview({ pinyinReady, printRange }) {
 						<div className="rp-empty no-print">
 							<div className="rp-empty-icon" aria-hidden="true">帖</div>
 							<p className="rp-empty-title">输入汉字，开始制作字帖</p>
-							<p className="rp-empty-sub">在左侧「内容」页输入文字，或选择一个示例</p>
-							<button type="button" className="rp-btn rp-btn-primary rp-empty-btn" onClick={goContent}>查看示例</button>
+							<p className="rp-empty-sub">在左侧「内容」页输入文字，或从「示例库」挑一个开始</p>
+							<button type="button" className="rp-btn rp-btn-primary rp-empty-btn" onClick={goContent} title="切到左侧「内容」页并聚焦输入框">去输入内容</button>
 						</div>
 					) : layout.pages.map(function (page, pageIndex) {
 						return (
@@ -630,7 +632,7 @@ export function Preview({ pinyinReady, printRange }) {
 									{rendered[pageIndex] ? (
 									<div className="page-block">
 									{page.title && (
-										<p className="sheet-title" style={{ fontSize: mmPx(layout.gridMm * (layout.pageTitleScale != null ? layout.pageTitleScale : 42) / 100) }}>{page.title}</p>
+										<p className="sheet-title" style={{ fontSize: mmPx(layout.gridMm * (layout.pageTitleScale != null ? layout.pageTitleScale : PAGE_TITLE_SCALE_DEFAULT) / 100) }}>{page.title}</p>
 									)}
 									{/* 行距 = 行盒高 × 配置倍率（田字格 1.0×格，拼音格 1.4×格）；
 									    行区垂直对齐按配置（居中 / 靠顶 / 靠底），行距不变 */}
@@ -669,7 +671,8 @@ export function Preview({ pinyinReady, printRange }) {
 																				role="button"
 																				tabIndex={0}
 																				aria-label={'编辑 ' + ch + '，双击或按空格放大查看'}
-																				onKeyDown={function (e) { onCellKeyDown(e, { key: key, char: ch }); }}
+																				/* 经 findCell 反查完整 cell（含全局序号），键盘路径与鼠标路径统一 */
+																				onKeyDown={function (e) { var fc = findCell(key); if (fc) onCellKeyDown(e, fc); }}
 																				style={{
 																					left: 'calc(var(--grid-size) * (1 + var(--cell-gap, 0)) * ' + layout.letterStep + ' * ' + ci + ')',
 																					color: word.role === 'trace' ? traceColor : modelColor
@@ -728,10 +731,11 @@ export function Preview({ pinyinReady, printRange }) {
 																		className={'hz-line is-' + cell.role}
 																		data-key={key}
 																		data-char={cell.char}
-																		role={cell.role === 'blank' ? undefined : 'button'}
-																		tabIndex={cell.role === 'blank' ? undefined : 0}
+																		/* 控笔 / 笔画剪影不可编辑：不作为按钮暴露（role=img），也不进入 Tab 序列 */
+																		role={cell.role === 'blank' ? undefined : (isControl || isStroke ? 'img' : 'button')}
+																		tabIndex={(cell.role === 'blank' || isControl || isStroke) ? undefined : 0}
 																		aria-label={lineLabel}
-																		onKeyDown={function (e) { onCellKeyDown(e, { key: key, char: cell.char }); }}
+																		onKeyDown={function (e) { var fc = findCell(key); if (fc) onCellKeyDown(e, fc); }}
 																		style={{
 																			/* 空临格与有字格同一套字格样式（仅无字），与打印 / PDF 一致；
 																			   控笔 / 笔画剪影背景叠加在字格之上（多层背景，剪影层在前） */
@@ -778,7 +782,7 @@ export function Preview({ pinyinReady, printRange }) {
 								) : null}
 									{/* 落款行（B4）：每页右下角小字，文本留空不渲染；屏幕 / 打印同源（PDF 见 core/pdf.js） */}
 									{config.ShowSignature && config.SignatureText ? (
-										<p className="sheet-signature" style={{ fontSize: mmPx(layout.gridMm * 0.36) }}>{config.SignatureText}</p>
+										<p className="sheet-signature" style={{ fontSize: mmPx(layout.gridMm * SIGNATURE_SCALE) }}>{config.SignatureText}</p>
 									) : null}
 									<p className="rp-page-no">
 										{config.ShowMeta && (
@@ -787,18 +791,20 @@ export function Preview({ pinyinReady, printRange }) {
 									{config.ShowPageNo ? '第 ' + (pageIndex + 1) + ' / ' + layout.pages.length + ' 页' : ''}
 										{config.ShowScore ? '　　得分：＿＿＿＿' : ''}
 									</p>
-									{/* 页级微调（Z3）：删除本页内容 / 与下页合并（不打印、可撤销） */}
-									<div className="rp-page-tools no-print">
-										<button type="button" className="rp-link" onClick={function () { onDeletePage(pageIndex); }}>删去本页</button>
-										<button
-											type="button"
-											className="rp-link"
-											disabled={pageIndex >= layout.pages.length - 1}
-											onClick={function () { onMergePage(pageIndex); }}
-										>
-											与下页合并
-										</button>
-									</div>
+										{/* 页级微调（Z3）：删除本页内容 / 与下页合并（不打印、可撤销）。
+										    末页用 aria-disabled 而非 disabled：保留悬停说明与点击反馈（guard 会提示原因） */}
+										<div className="rp-page-tools no-print">
+											<button type="button" className="rp-link" onClick={function () { onDeletePage(pageIndex); }}>删去本页</button>
+											<button
+												type="button"
+												className={'rp-link' + (pageIndex >= layout.pages.length - 1 ? ' is-disabled' : '')}
+												aria-disabled={pageIndex >= layout.pages.length - 1 || undefined}
+												title="把本页内容并入下一页（不打印、可撤销）；已是最后一页时不可用"
+												onClick={function () { onMergePage(pageIndex); }}
+											>
+												与下页合并
+											</button>
+										</div>
 								</div>
 							</div>
 						</div>

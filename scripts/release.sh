@@ -247,8 +247,10 @@ echo ""
 echo -e "${YELLOW}======================================================${NC}"
 echo -e "发布目标: ${GREEN}${TARGET_TAG}${NC}  分支: ${GREEN}${CURRENT_BRANCH}${NC} -> ${GREEN}${REMOTE_NAME}${NC}"
 echo -e "${YELLOW}======================================================${NC}"
+# write_version_files 同步 VERSION / package.json / package-lock.json 三处，
+# 提交清单必须同源，否则 lock 的版本变更留在工作区、下次 npm ci 口径脱节
 GIT_CMDS=(
-    "git add VERSION package.json"
+    "git add VERSION package.json package-lock.json"
     "git commit -m \"release: ${TARGET_TAG}\""
     "git tag -a ${TARGET_TAG} -m \"Release ${TARGET_TAG}\""
     "git push ${REMOTE_NAME} ${CURRENT_BRANCH}"
@@ -266,7 +268,7 @@ fi
 read -r -p "确认提交并推送发布？[y/N]: " CONFIRM || CONFIRM="N"
 CONFIRM="${CONFIRM:-N}"
 if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
-    echo "已取消本次发布（VERSION / package.json 已写入工作区但未提交；放弃请: git checkout -- VERSION package.json）"
+    echo "已取消本次发布（VERSION / package.json / package-lock.json 已写入工作区但未提交；放弃请: git checkout -- VERSION package.json package-lock.json）"
     exit 0
 fi
 

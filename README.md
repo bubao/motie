@@ -115,4 +115,5 @@ npm run vendor       # 下载 hanzi-writer / pinyin-pro 到 vendor/
 - 自定义字体地址仅接受 http(s) 或相对路径，避免 CSS 注入；本地字体走 IndexedDB 导入。
 - 第三方库均来自公开 CDN（jsDelivr），也可用 `npm run vendor` 本地化；PDF 导出不再依赖前端 JS 合成库（逐页光栅化为 JPEG，由桌面内核直通嵌入组装）。
 - **离线边界**：默认构建的**拼音 / 笔顺动画**按需从 CDN 加载，离线时自动降级（不显示拼音 / 静态放大）；**排版 / 打印完全离线可用**，桌面版**导出 PDF** 亦完全离线（纯浏览器单文件无内核，导出入口置灰，可用系统打印「另存为 PDF」替代）。需要完全离线时执行 `npm run vendor`，并用 local 模式（vendor 资源需 http 托管）。
+- **Linux 运行依赖**：GTK3 与 WebKit2GTK 由系统提供，deb / rpm 未声明为自动依赖；Debian / Ubuntu 请先安装 `libgtk-3-0` 与 `libwebkit2gtk-4.1-0`（其他发行版包名略有差异），否则应用无法启动窗口。
 - 仓库未附授权许可文件，仅限个人学习交流使用。

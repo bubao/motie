@@ -215,3 +215,4 @@ out
 *.test
 *.out
 bin/motie
+.claude

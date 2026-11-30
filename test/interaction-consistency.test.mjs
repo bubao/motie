@@ -21,9 +21,9 @@ function blockOf(text, selector) {
 	return text.slice(start, end < 0 ? text.length : end);
 }
 
-/* ---- 禁用态：滑杆不再「看起来可拖」（U4-a） ---- */
+/* ---- 禁用态：滑杆不再「看起来可拖」（U4-a；B 轮滑杆定制后改为整体降权） ---- */
 const rangeDisabled = blockOf(css, '.rp-range:disabled');
-assert.match(rangeDisabled, /accent-color:\s*var\(--ink-faint\)/, '禁用滑杆应改用降权色');
+assert.match(rangeDisabled, /(opacity:\s*\.\d|accent-color:\s*var\(--ink-faint\))/, '禁用滑杆应整体降权');
 assert.match(rangeDisabled, /cursor:\s*not-allowed/, '禁用滑杆应有禁用光标');
 
 /* 文档打开中：hover 规则不得作用于已禁用按钮（否则禁用态仍显 hover 边框） */

@@ -100,8 +100,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << PLIST
     <true/>
     <key>NSRequiresAquaSystemAppearance</key>
     <false/>
+    <!-- 许可证口径与仓库一致：未附授权文件、仅限个人学习交流；勿写具体许可证名 -->
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2026 Motie. MIT License.</string>
+    <string>Copyright © 2026 bubao. All rights reserved.（仅限个人学习交流使用）</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
     <!-- WKWebView 加载本地 HTTP 服务（http://127.0.0.1:<port>/）需要 ATS 例外，

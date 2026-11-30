@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import FilePickButton from './FilePickButton';
 import { useDispatch, useSelector } from 'react-redux';
 import { applyFields, importConfig, pushToast, redoContent, setContent, setField, switchMode as switchModeAction, undoContent } from './store.js';
 import { FontManager } from './FontManager.jsx';
 import { DocsPage } from './DocsPage.jsx';
 import { SchemaRange, SchemaPercentRange } from './controls.jsx';
 import { useFocusTrap } from './hooks/useFocusTrap.js';
+import { NotebookPen, BookOpenText, LayoutTemplate, Grid3x3, Type, Share, MoreHorizontal } from 'kubai-icons-react/line';
 import {
 	ConfigSchema,
 	ContentModel,
@@ -78,6 +80,32 @@ var sanitizeFileName = function (name) {
 	return String(name || '').replace(/[\/\\:*?"<>|]+/g, '_').trim() || '未命名';
 };
 
+/* 触发浏览器下载：统一 Blob + a[download] 流程，避免各处复制（txt / 预设 / 设置 / 备份） */
+function downloadBlob(text, filename, mime) {
+	var blob = new Blob([text], { type: mime || 'application/octet-stream' });
+	var url = URL.createObjectURL(blob);
+	var a = document.createElement('a');
+	a.href = url;
+	a.download = filename;
+	document.body.appendChild(a);
+	a.click();
+	document.body.removeChild(a);
+	URL.revokeObjectURL(url);
+}
+
+/* 快捷形态高亮：对 apply 全字段比对（排除内容 / 标题）。
+ * 只比 Mode+Template 会让英文三形态（字母 / 单词 / 段落）同时高亮，故逐字段校验。 */
+function formActive(form, cfg) {
+	return Object.keys(form.apply).every(function (k) {
+		if (k === 'Content' || k === 'Title') return true;
+		var want = form.apply[k];
+		var cur = cfg[k];
+		if (want == null && cur == null) return true;
+		if (typeof want === 'number' || typeof cur === 'number') return Number(want) === Number(cur);
+		return String(want) === String(cur);
+	});
+}
+
 /* 模板缩略图：按「当前生效列数 + traceCount」用与预览同一套 Z.Layout.cellRole 生成角色，
    保证缩略图与行内规律一致（T1.12）。列数过多时截断，避免缩略图过宽。 */
 const TPL_MAX_CELLS = 8;
@@ -123,25 +151,14 @@ const PAGE_PRESETS = [
 ];
 const MARGIN_KEYS = [['top', '上'], ['bottom', '下'], ['left', '左'], ['right', '右']];
 
-/* rail 图标：24×24 线性图标，stroke 跟随 currentColor */
-function RailIcon({ d }) {
-	return (
-		<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor"
-			strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-			{d}
-		</svg>
-	);
-}
-
 const ICONS = {
-	content: <RailIcon d={<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>} />,
-	docs: <RailIcon d={<><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19a2 2 0 0 1 2-2h13" /></>} />,
-	layout: <RailIcon d={<><rect x="4" y="4" width="16" height="16" rx="1.5" /><path d="M12 4v16M4 12h16" /></>} />,
-	grid: <RailIcon d={<><rect x="4" y="4" width="16" height="16" rx="1.5" /><rect x="9" y="9" width="6" height="6" /></>} />,
-	text: <RailIcon d={<><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z" /><path d="M14 7l3 3" /></>} />,
-	output: <RailIcon d={<><path d="M7 8V4h10v4" /><rect x="4" y="8" width="16" height="8" rx="1.5" /><path d="M7 16h10v4H7z" /></>} />,
-	/* 更多：横向三点的实心圆（RailIcon 默认描边，这里覆盖为填充） */
-	more: <RailIcon d={<><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" /></>} />
+	content: NotebookPen,
+	docs: BookOpenText,
+	layout: LayoutTemplate,
+	grid: Grid3x3,
+	text: Type,
+	output: Share,
+	more: MoreHorizontal
 };
 
 const RAIL_MAIN = [
@@ -173,10 +190,12 @@ function Group({ title, children }) {
 function ZgColorField({ label, fieldKey, colorKey, hint }) {
 	const config = useSelector(function (s) { return s.config; });
 	const dispatch = useDispatch();
+	/* 原生取色器本地暂存：onInput 连续变化只更新 draft，onChange（选定）才单次提交，避免撤销栈被拖色灌爆 */
+	const [draft, setDraft] = useState('');
 	const current = sanitizeHexColor(config[fieldKey]) || '';
 	const fallbackHex = (ZG_COLOR_VALUES[config.ZgColor] || {})[colorKey] || '#000000';
-	function set(key, value) {
-		dispatch(setField({ key: key, value: value }));
+	function apply(patch) {
+		dispatch(applyFields({ fields: patch }));
 	}
 	return (
 		<div className="rp-field">
@@ -196,7 +215,7 @@ function ZgColorField({ label, fieldKey, colorKey, hint }) {
 								aria-pressed={activeHex === hex}
 								className={activeHex === hex ? 'is-active' : ''}
 								style={{ background: hex }}
-								onClick={function () { set('ZgColor', key); set(fieldKey, hex); }}
+								onClick={function () { apply({ ZgColor: key, [fieldKey]: hex }); }}
 							/>
 						);
 					})}
@@ -206,8 +225,13 @@ function ZgColorField({ label, fieldKey, colorKey, hint }) {
 					className="rp-color-input"
 					aria-label={label + '自定义颜色'}
 					title="自定义颜色"
-					value={current || fallbackHex}
-					onChange={function (e) { set(fieldKey, e.target.value); }}
+					value={draft || current || fallbackHex}
+					onInput={function (e) { setDraft(e.target.value); }}
+					onChange={function (e) {
+						var v = e.target.value;
+						setDraft('');
+						apply({ [fieldKey]: v });
+					}}
 				/>
 			</div>
 			{hint ? <p className="rp-hint-note">{hint}</p> : null}
@@ -240,7 +264,7 @@ function PageGroup() {
 	return (
 		<Group title="纸张">
 			<div className="rp-field">
-				<label htmlFor="pagePreset">纸张</label>
+				<label htmlFor="pagePreset">尺寸</label>
 				<select
 					id="pagePreset"
 					className="rp-input"
@@ -253,7 +277,8 @@ function PageGroup() {
 					{PAGE_PRESETS.map(function (p) {
 						return <option key={p.key} value={p.key}>{p.name}（{p.width} × {p.height}）</option>;
 					})}
-					<option value="custom">自定义</option>
+						{/* 仅状态指示：尺寸由下方数值框决定，不可点选（避免点了立刻回弹） */}
+						<option value="custom" disabled>自定义</option>
 				</select>
 			</div>
 			<div className="rp-field">
@@ -404,8 +429,12 @@ function MetaGroup() {
 					checked={config.ShowScore}
 					onChange={function (e) { field('ShowScore', e.target.checked); }}
 				/>
-				<label htmlFor="showScore">显示得分栏（每页底部「得分：＿＿＿＿」）</label>
+				<label htmlFor="showScore">显示得分栏</label>
 			</div>
+			{/* 说明另起一行：长括注在 239px 列宽内换行后下划线串悬挂，拆成独立提示 */}
+			{config.ShowScore && (
+				<p className="rp-hint-note">每页底部显示「得分：＿＿＿＿」，便于记录成绩。</p>
+			)}
 			{/* 落款行（B4）：每页右下角小字；文本留空按未开启处理 */}
 			<div className="rp-field rp-check">
 				<input
@@ -439,7 +468,6 @@ function ContentTools({ textareaRef }) {
 	const online = useBackendOnline();
 	const dispatch = useDispatch();
 	const config = useSelector(function (s) { return s.config; });
-	const fileRef = useRef(null);
 	const [confirming, setConfirming] = useState(false);
 	/* 按字数截取（A3 / web-features.md）：输入 N，保留内容前 N 字 */
 	const [truncateValue, setTruncateValue] = useState('');
@@ -561,7 +589,7 @@ function ContentTools({ textareaRef }) {
 						dispatch(pushToast({ type: 'success', text: '已导入文本并加入最近文件。' }));
 					})
 					.catch(function () {
-						dispatch(pushToast({ type: 'success', text: '已导入文本（未加入最近文件：文件名或类型不支持）。' }));
+						dispatch(pushToast({ type: 'warn', text: '已导入文本，但未加入最近文件（文件名或类型不支持）。' }));
 					});
 				return;
 			}
@@ -592,15 +620,7 @@ function ContentTools({ textareaRef }) {
 	}
 
 	function downloadTxt(name) {
-		var blob = new Blob([config.Content], { type: 'text/plain;charset=utf-8' });
-		var url = URL.createObjectURL(blob);
-		var a = document.createElement('a');
-		a.href = url;
-		a.download = name + '.txt';
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		URL.revokeObjectURL(url);
+		downloadBlob(config.Content, name + '.txt', 'text/plain;charset=utf-8');
 	}
 
 	/* 清空：二次确认；确认后内容清空，可用 Ctrl/Cmd+Z 撤销 */
@@ -667,7 +687,18 @@ function ContentTools({ textareaRef }) {
 					</div>
 					<div className="rp-sample-list" role="group" aria-label="示例列表">
 						{samples.length === 0 ? (
-							<p className="rp-hint-note">无匹配示例。</p>
+							<div className="rp-empty-note">
+								<span className="rp-empty-mark" aria-hidden="true">
+									<svg viewBox="0 0 24 24" width="24" height="24"
+										fill="none" stroke="currentColor" strokeWidth="1.6"
+										strokeLinecap="round">
+										<circle cx="11" cy="11" r="7" />
+										<path d="M16.5 16.5L21 21" />
+									</svg>
+								</span>
+								<p className="rp-empty-title">没有匹配的示例</p>
+								<p>换个关键词或分类试试。</p>
+							</div>
 						) : samples.map(function (s) {
 							var fav = sampleFavs.indexOf(s.name) !== -1;
 							return (
@@ -704,8 +735,7 @@ function ContentTools({ textareaRef }) {
 						<label>内容形态</label>
 						<div className="rp-schemes">
 							{forms.map(function (f) {
-								var active = f.apply.Mode === config.Mode && (f.apply.Template || '') === (config.Template || '')
-									&& (f.apply.Template !== 'repeat' || (f.apply.RepeatUnit || 'char') === config.RepeatUnit);
+								var active = formActive(f, config);
 								return (
 									<button
 										type="button"
@@ -762,26 +792,21 @@ function ContentTools({ textareaRef }) {
 						<div className="rp-actions">
 							<button type="button" className="rp-btn" onClick={insertBlankLine} title="在光标处插入一个空行（分页）">插入空行</button>
 							<button type="button" className="rp-btn" onClick={insertSpace} title="在光标处插入一个空临格（空列）">插入空格</button>
-							<button type="button" className="rp-btn" onClick={insertBlankPage} title={'按当前版式每页 ' + layoutInfo.rows + ' 行追加一整页空临格'}>插入空白页</button>
-							<button type="button" className="rp-btn" onClick={function () { if (fileRef.current) fileRef.current.click(); }}>导入 txt</button>
+						<button type="button" className="rp-btn" onClick={insertBlankPage} title={'按当前版式每页 ' + layoutInfo.rows + ' 行追加一整页空临格'}>插入空白页</button>
+						<FilePickButton className="rp-btn" accept=".txt,text/plain" onChange={onFileChange}>导入 txt</FilePickButton>
 							<button type="button" className="rp-btn" onClick={cleanContent} title="去除每行首尾空白、折叠多余空行、把汉字后的半角标点转为全角">清洗排版…</button>
 							<button type="button" className="rp-btn" onClick={onExport}>导出 txt</button>
-							{confirming ? (
-								<>
-									<button type="button" className="rp-btn rp-btn-primary" onClick={doClear}>确认清空</button>
-									<button type="button" className="rp-btn" onClick={function () { setConfirming(false); }}>取消</button>
-								</>
-							) : (
-								<button type="button" className="rp-btn" onClick={function () { setConfirming(true); }}>清空</button>
-							)}
+							<button type="button" className="rp-btn" onClick={function () { setConfirming(true); }}>清空</button>
 						</div>
-						<input
-							ref={fileRef}
-							type="file"
-							accept=".txt,text/plain"
-							style={{ display: 'none' }}
-							onChange={onFileChange}
-						/>
+						{confirming ? (
+							<div className="rp-confirm-bar" role="group" aria-label="确认清空">
+								<span className="rp-confirm-text">清空将移除当前内容（可用 Ctrl/Cmd+Z 撤销）。确定继续吗？</span>
+								<div className="rp-confirm-actions">
+									<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" onClick={doClear}>确认清空</button>
+									<button type="button" className="rp-btn rp-btn-sm" onClick={function () { setConfirming(false); }}>取消</button>
+								</div>
+							</div>
+						) : null}
 					</div>
 					{/* 按字数截取（A3）：从长文开头保留 N 字 */}
 					<div className="rp-field">
@@ -794,10 +819,10 @@ function ContentTools({ textareaRef }) {
 								max={config.Content.length}
 								value={truncateValue}
 								placeholder={'当前 ' + config.Content.length + ' 字'}
-								style={{ width: '110px' }}
+								className="rp-input rp-input-num"
 								onChange={function (e) { setTruncateValue(e.target.value); }}
 							/>
-							<button type="button" className="rp-btn" onClick={doTruncate} title="保留内容前 N 字并覆盖编辑框">截取</button>
+							<button type="button" className="rp-btn" style={{ flex: '0 0 auto' }} onClick={doTruncate} title="保留内容前 N 字并覆盖编辑框">截取</button>
 						</div>
 						<p className="rp-hint-note">从长文开头截取 N 字生成字帖；直接覆盖内容（可撤销），建议先「导出 txt」备份。</p>
 					</div>
@@ -835,18 +860,24 @@ function PresetGroup() {
 	const [hint, setHint] = useState('');
 	const [renamingName, setRenamingName] = useState(null);
 	const [renameValue, setRenameValue] = useState('');
+	/* 破坏性操作二次确认：待删除 / 待覆盖的同名预设 */
+	const [deletingName, setDeletingName] = useState(null);
+	const [overwriteName, setOverwriteName] = useState(null);
 	/* P-a 预设导入浮层：null 关闭；{ text, parsed, error } 打开 */
 	const [presetImport, setPresetImport] = useState(null);
-	const presetIoRef = useRef(null);
 	const presetModalRef = useRef(null);
 	/* 焦点圈定（U1）：打开时聚焦文本域、Tab 循环、Esc 取消 */
 	useFocusTrap({ ref: presetModalRef, active: !!presetImport, onClose: closePresetImport, initialSelector: '#presetImportText' });
 
-	/* 初始列表：桌面从内核拉取；浏览器读 localStorage（与旧行为一致） */
+	/* 初始列表：桌面从内核拉取；浏览器读 localStorage（与旧行为一致）。
+	 * 快速切换接入模式时忽略过期响应（cancelled），避免旧列表写回。 */
 	useEffect(function () {
 		if (online) {
-			sharedClient().listPresets().then(setPresets).catch(function () { /* 内核不可达时保持空列表 */ });
-			return undefined;
+			var cancelled = false;
+			sharedClient().listPresets()
+				.then(function (list) { if (!cancelled) setPresets(list); })
+				.catch(function () { /* 内核不可达时保持空列表 */ });
+			return function () { cancelled = true; };
 		}
 		setPresets(loadPresets());
 		return undefined;
@@ -868,6 +899,16 @@ function PresetGroup() {
 			setHint('请先输入预设名称。');
 			return;
 		}
+		/* 同名覆盖是破坏性操作：先弹内联确认，确认后再保存（与删除预设一致） */
+		if (online ? presets[name] : loadPresets()[name]) {
+			setOverwriteName(name);
+			return;
+		}
+		doSavePreset(name);
+	}
+
+	function doSavePreset(name) {
+		setOverwriteName(null);
 		var data = presetSnapshot();
 		if (online) {
 			sharedClient().savePreset(name, data)
@@ -892,7 +933,12 @@ function PresetGroup() {
 		dispatch(pushToast({ type: 'success', text: '已加载预设「' + name + '」。' }));
 	}
 
+	function askDeletePreset(name) {
+		setDeletingName(name);
+	}
+
 	function onDeletePreset(name) {
+		setDeletingName(null);
 		if (online) {
 			sharedClient().deletePreset(name)
 				.then(function () {
@@ -968,15 +1014,7 @@ function PresetGroup() {
 			dispatch(pushToast({ type: 'info', text: '还没有可导出的预设，先保存一个吧。' }));
 			return;
 		}
-		var blob = new Blob([presetsToJson(all)], { type: 'application/json;charset=utf-8' });
-		var url = URL.createObjectURL(blob);
-		var a = document.createElement('a');
-		a.href = url;
-		a.download = '墨帖预设.json';
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		URL.revokeObjectURL(url);
+		downloadBlob(presetsToJson(all), '墨帖预设.json', 'application/json;charset=utf-8');
 		dispatch(pushToast({ type: 'success', text: '已导出预设 JSON（' + Object.keys(all).length + ' 个）。' }));
 	}
 
@@ -1014,6 +1052,9 @@ function PresetGroup() {
 			var text = String(reader.result || '');
 			var parsed = parsePresetImport(text);
 			setPresetImport({ text: text, parsed: parsed, error: parsed ? '' : '文件内容不是有效的预设分享数据。' });
+		};
+		reader.onerror = function () {
+			setPresetImport({ text: '', parsed: null, error: '读取文件失败，请重试。' });
 		};
 		reader.readAsText(file, 'utf-8');
 		e.target.value = '';
@@ -1067,6 +1108,15 @@ function PresetGroup() {
 					/>
 					<button type="button" className="rp-btn" onClick={onSavePreset}>保存</button>
 				</div>
+				{overwriteName && (
+					<div className="rp-confirm-bar" role="group" aria-label={'确认覆盖预设 ' + overwriteName}>
+						<span className="rp-confirm-text rp-docs-warn">已存在同名预设「{overwriteName}」，继续将覆盖其内容。</span>
+						<div className="rp-confirm-actions">
+							<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" onClick={function () { doSavePreset(overwriteName); }}>覆盖保存</button>
+							<button type="button" className="rp-btn rp-btn-sm" onClick={function () { setOverwriteName(null); }}>取消</button>
+						</div>
+					</div>
+				)}
 				<div className="rp-actions">
 					<button type="button" className="rp-btn" onClick={onCopyPresetLink}>复制分享链接</button>
 					<button type="button" className="rp-btn" onClick={onExportPresetJson}>导出 JSON</button>
@@ -1081,23 +1131,35 @@ function PresetGroup() {
 									<span className="rp-presets-name">{name}</span>
 									{renamingName === name ? (
 										<span className="rp-presets-rename">
-											<input
-												id={'preset-rename-' + name}
-												className="rp-input"
-												maxLength={30}
-												value={renameValue}
-												onChange={function (e) { setRenameValue(e.target.value); }}
-											/>
+										<input
+											id={'preset-rename-' + name}
+											className="rp-input"
+											maxLength={30}
+											value={renameValue}
+											onChange={function (e) { setRenameValue(e.target.value); }}
+											onKeyDown={function (e) {
+												if (e.key === 'Enter') { e.preventDefault(); commitRename(name); }
+												else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
+											}}
+										/>
 											<button type="button" className="rp-btn" onClick={function () { commitRename(name); }}>确定</button>
 											<button type="button" className="rp-link" onClick={cancelRename}>取消</button>
 										</span>
-									) : (
-										<span className="rp-presets-ops">
-											<button type="button" className="rp-link" onClick={function () { onLoadPreset(name); }}>加载</button>
-											<button type="button" className="rp-link" onClick={function () { startRename(name); }}>改名</button>
-											<button type="button" className="rp-link" onClick={function () { onDeletePreset(name); }}>删除</button>
-										</span>
-									)}
+							) : deletingName === name ? (
+								<div className="rp-confirm-bar" role="group" aria-label={'确认删除预设 ' + name}>
+									<span className="rp-confirm-text rp-docs-warn">删除预设「{name}」后不可恢复。</span>
+									<div className="rp-confirm-actions">
+										<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" onClick={function () { onDeletePreset(name); }}>确认删除</button>
+										<button type="button" className="rp-btn rp-btn-sm" onClick={function () { setDeletingName(null); }}>取消</button>
+									</div>
+								</div>
+							) : (
+								<span className="rp-presets-ops">
+									<button type="button" className="rp-link" onClick={function () { onLoadPreset(name); }}>加载</button>
+									<button type="button" className="rp-link" onClick={function () { startRename(name); }}>改名</button>
+									<button type="button" className="rp-link" onClick={function () { askDeletePreset(name); }}>删除</button>
+								</span>
+							)}
 								</li>
 							);
 						})}
@@ -1109,21 +1171,21 @@ function PresetGroup() {
 					var list = presetImport.parsed ? Object.keys(presetImport.parsed.presets) : [];
 					var same = list.filter(function (k) { return Object.prototype.hasOwnProperty.call(base, k); }).length;
 					return (
-						<div className="rp-presetio-scrim" onClick={closePresetImport}>
-							<div ref={presetModalRef} className="rp-presetio-modal" role="dialog" aria-modal="true" aria-label="导入预设" onClick={function (e) { e.stopPropagation(); }}>
-								<h3 className="rp-shareqr-title">导入预设</h3>
-								<textarea
-									id="presetImportText"
-									className="rp-input rp-presetio-text"
-									rows={4}
+					<div className="rp-scrim" onClick={closePresetImport}>
+						<div ref={presetModalRef} className="rp-modal rp-modal--wide" role="dialog" aria-modal="true" aria-label="导入预设" onClick={function (e) { e.stopPropagation(); }}>
+							<h3 className="rp-modal-title">导入预设</h3>
+							<textarea
+								id="presetImportText"
+								aria-label="预设分享链接或 JSON"
+								className="rp-input rp-presetio-text"
+								rows={4}
 									value={presetImport.text}
 									placeholder="粘贴 #p= 开头的预设链接，或 JSON 文本"
 									onChange={onPresetImportText}
 								/>
 								<div className="rp-actions">
-									<button type="button" className="rp-btn" onClick={function () { if (presetIoRef.current) presetIoRef.current.click(); }}>选择 JSON 文件…</button>
+									<FilePickButton className="rp-btn" accept=".json,application/json" onChange={onPresetImportFile}>选择 JSON 文件…</FilePickButton>
 								</div>
-								<input ref={presetIoRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onPresetImportFile} />
 								{presetImport.error && <p className="rp-hint-note rp-docs-warn">{presetImport.error}</p>}
 								{presetImport.parsed && (
 									<p className="rp-hint-note">
@@ -1171,7 +1233,7 @@ function ResourceModeGroup() {
 					<button type="button" className={config.ResourceMode === 'local' ? 'is-active' : ''} aria-pressed={config.ResourceMode === 'local'} onClick={function () { pick('local'); }}>本地 vendor</button>
 				</div>
 				<div id="assetStatus" className="field-hint" />
-				<p className="rp-hint-note">CDN 走 jsDelivr，file:// 直开可用；本地 vendor 需先 npm run vendor 并由 http 托管，缺失时自动回退 CDN。</p>
+				<p className="rp-hint-note">本地 vendor 需先 npm run vendor 并由 http 托管；缺失时自动回退 CDN。</p>
 			</div>
 		</Group>
 	);
@@ -1181,18 +1243,8 @@ function ResourceModeGroup() {
 function SettingsIO() {
 	const dispatch = useDispatch();
 	const config = useSelector(function (s) { return s.config; });
-	const fileRef = useRef(null);
-
 	function onExport() {
-		var blob = new Blob([JSON.stringify(snapshotConfig(config), null, 2)], { type: 'application/json;charset=utf-8' });
-		var url = URL.createObjectURL(blob);
-		var a = document.createElement('a');
-		a.href = url;
-		a.download = '墨帖设置.json';
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		URL.revokeObjectURL(url);
+		downloadBlob(JSON.stringify(snapshotConfig(config), null, 2), '墨帖设置.json', 'application/json;charset=utf-8');
 		dispatch(pushToast({ type: 'success', text: '已导出设置 JSON。' }));
 	}
 
@@ -1211,10 +1263,13 @@ function SettingsIO() {
 			} catch (err) {
 				dispatch(pushToast({
 					type: 'error',
-					text: '导入失败：文件不是有效的 JSON。',
-					action: { label: '重试', onClick: function () { if (fileRef.current) fileRef.current.click(); } }
+					text: '导入失败：文件不是有效的 JSON。可重新点击「导入 JSON」选择文件。'
 				}));
 			}
+			e.target.value = '';
+		};
+		reader.onerror = function () {
+			dispatch(pushToast({ type: 'error', text: '导入失败：无法读取文件。' }));
 			e.target.value = '';
 		};
 		reader.readAsText(file, 'utf-8');
@@ -1226,9 +1281,8 @@ function SettingsIO() {
 				<label>导出 / 导入</label>
 				<div className="rp-actions">
 					<button type="button" className="rp-btn" onClick={onExport}>导出 JSON</button>
-					<button type="button" className="rp-btn" onClick={function () { if (fileRef.current) fileRef.current.click(); }}>导入 JSON</button>
+					<FilePickButton className="rp-btn" accept=".json,application/json" onChange={onImportFile}>导入 JSON</FilePickButton>
 				</div>
-				<input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onImportFile} />
 				<p className="rp-hint-note">导出包含内容与标题的全部设置；导入时未提供的字段保留当前值。</p>
 			</div>
 		</Group>
@@ -1241,7 +1295,6 @@ function SettingsIO() {
 function BackupGroup() {
 	const online = useBackendOnline();
 	const dispatch = useDispatch();
-	const fileRef = useRef(null);
 	const [pending, setPending] = useState(null); /* { payload, summary } 待确认导入 */
 	const [busy, setBusy] = useState(false);
 
@@ -1254,15 +1307,7 @@ function BackupGroup() {
 			return;
 		}
 		var name = '墨帖备份-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.json';
-		var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
-		var url = URL.createObjectURL(blob);
-		var a = document.createElement('a');
-		a.href = url;
-		a.download = name;
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		URL.revokeObjectURL(url);
+		downloadBlob(text, name, 'application/json;charset=utf-8');
 		dispatch(pushToast({ type: 'success', text: '已导出完整备份（设置 / 预设 / 字帖库 / 最近内容与文件）。' }));
 	}
 
@@ -1278,6 +1323,9 @@ function BackupGroup() {
 				return;
 			}
 			setPending({ payload: parsed.payload, summary: parsed.summary });
+		};
+		reader.onerror = function () {
+			dispatch(pushToast({ type: 'error', text: '导入失败：无法读取文件。' }));
 		};
 		reader.readAsText(file, 'utf-8');
 	}
@@ -1312,13 +1360,12 @@ function BackupGroup() {
 							{busy ? <><span className="rp-spinner" aria-hidden="true" />导入中…</> : '确认导入'}
 						</button>
 					) : (
-						<button type="button" className="rp-btn" disabled={busy} onClick={function () { if (fileRef.current) fileRef.current.click(); }}>导入完整备份</button>
+						<FilePickButton className="rp-btn" disabled={busy} accept=".json,application/json" onChange={onImportFile}>导入完整备份</FilePickButton>
 					)}
 					{pending && !busy && (
 						<button type="button" className="rp-btn" onClick={function () { setPending(null); }}>取消</button>
 					)}
 				</div>
-				<input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onImportFile} />
 				{pending ? (
 					<p className="rp-hint-note">
 						将并入：<strong>{pending.summary.documents}</strong> 个字帖、<strong>{pending.summary.files}</strong> 个内容文件、<strong>{pending.summary.presets}</strong> 个预设；同名跳过、已有内容不覆盖。导入后页面刷新生效。
@@ -1368,14 +1415,16 @@ function AccessGroup() {
 	return (
 		<Group title="接入">
 			<div className="rp-field">
-				<label>本机内核端口</label>
-				<div className="rp-actions">
-					<input
-						type="number" min="1" max="65535" className="rp-input" style={{ width: 96 }}
-						placeholder={'默认 ' + DEFAULT_BACKEND_PORT}
-						value={port}
-						onChange={function (e) { setPort(e.target.value); }}
-					/>
+				<label htmlFor="backendPort">本机内核端口</label>
+				<input
+					id="backendPort"
+					type="number" min="1" max="65535" className="rp-input rp-input-num"
+					placeholder={'默认 ' + DEFAULT_BACKEND_PORT}
+					value={port}
+					onChange={function (e) { setPort(e.target.value); }}
+				/>
+				{/* 动作钮独立一行三列等分：与输入框同行会因 flex:1 换行后宽度三档跳变 */}
+				<div className="rp-actions rp-actions-compact">
 					<button type="button" className="rp-btn" onClick={test}>测试连接</button>
 					<button type="button" className="rp-btn" onClick={save}>保存</button>
 					<button type="button" className="rp-btn" onClick={clear}>清除</button>
@@ -1403,8 +1452,14 @@ function UpdateGroup() {
 			.finally(function () { setBusy(false); });
 	}
 
-	/* 检查更新依赖 Go 内核（update 服务），本地模式不展示该分组 */
-	if (!online) return null;
+	/* 检查更新依赖 Go 内核（update 服务）：本地模式展示占位说明，避免「更多」页信息断链 */
+	if (!online) {
+		return (
+			<Group title="更新">
+				<p className="rp-hint-note">检查更新需在桌面端运行（连接 Go 内核后可用）。</p>
+			</Group>
+		);
+	}
 
 	return (
 		<Group title="更新">
@@ -1443,6 +1498,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 		try { return window.localStorage.getItem('zitie.rail-collapsed') === '1'; } catch (e) { return false; }
 	});
 	const contentRef = useRef(null);
+	const panelRef = useRef(null);
 	/* 窄屏抽屉（P1-4）：≤720px 时面板为覆盖式抽屉，rail 图标条常驻 */
 	const [isNarrow, setIsNarrow] = useState(function () {
 		return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
@@ -1453,8 +1509,11 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	const [shareQr, setShareQr] = useState(null);
 	const shareQrCanvasRef = useRef(null);
 	const shareQrRef = useRef(null);
+	/* 焦点返还目标：真正点击「分享二维码」的按钮（宽屏切页后 activeElement 可能是面板，
+	   不能直接用作回退目标） */
+	const shareQrReturnRef = useRef(null);
 	/* 焦点圈定（U1）：浮层内 Tab 循环 + Esc 关闭 + 焦点返还触发按钮 */
-	useFocusTrap({ ref: shareQrRef, active: !!shareQr, onClose: function () { setShareQr(null); }, initialSelector: '.rp-shareqr-close' });
+	useFocusTrap({ ref: shareQrRef, active: !!shareQr, onClose: function () { setShareQr(null); }, initialSelector: '.rp-shareqr-close', returnRef: shareQrReturnRef });
 
 	/* 空态引导：预览区「查看示例」→ 切到内容页并聚焦输入框 */
 	useEffect(function () {
@@ -1503,7 +1562,14 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	function pickPage(key, trigger) {
 		triggerRef.current = trigger;
 		setPage(key);
-		if (isNarrow) setDrawerOpen(true);
+		if (isNarrow) {
+			/* 窄屏：点击当前已打开页的入口 → 收起抽屉（移动端导航惯例） */
+			if (key === page && drawerOpen) { closeDrawer(); return; }
+			setDrawerOpen(true);
+		} else if (panelRef.current) {
+			/* 宽屏：切页后焦点落入面板（tabindex=-1），键盘/读屏用户直接进入内容区 */
+			panelRef.current.focus();
+		}
 	}
 
 	function toggleRail() {
@@ -1589,7 +1655,9 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	}
 
 	/* 分享二维码（D4）：与链接同一载荷；链接超 QR 容量时提示走 JSON */
-	function onShareQr() {
+	function onShareQr(e) {
+		/* 记录触发按钮，供浮层关闭后焦点返还（U1） */
+		if (e && e.currentTarget) shareQrReturnRef.current = e.currentTarget;
 		var res = encodeShare(config);
 		if (!res.ok) {
 			dispatch(pushToast({
@@ -1607,12 +1675,6 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 		drawQrCanvas(shareQrCanvasRef.current, shareQr.matrix);
 	}, [shareQr]);
 
-	useEffect(function () {
-		if (!shareQr) return;
-		var onKeyDown = function (e) { if (e.key === 'Escape') setShareQr(null); };
-		document.addEventListener('keydown', onKeyDown);
-		return function () { document.removeEventListener('keydown', onKeyDown); };
-	}, []);
 
 	var gridSizeLabel = contentStats.gridMm.toFixed(1) + ' mm';
 	var rowGapMmLabel = layoutForStats.gapMm.toFixed(1) + ' mm';
@@ -1623,11 +1685,14 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	var engMidLabel = Math.round(config.ZgEngMid / 3) + '%';
 	var pinyinTopLabel = config.ZgPinyinTop + '%';
 	var baselineLabel = config.ZgBaselinePos + '%';
-	/* 恢复字格外观：把 grid 组字段全部重置为默认（含颜色 / 格型 / 线条） */
+	/* 恢复字格外观：把 grid 组字段全部重置为默认（含颜色 / 格型 / 线条）；
+	 * 走 applyFields 单次快照，避免逐字段产生 N 步撤销。 */
 	function resetGridAppearance() {
+		var patch = {};
 		Object.keys(ConfigSchema).forEach(function (k) {
-			if (ConfigSchema[k].group === 'grid') field(k, DEFAULTS[k]);
+			if (ConfigSchema[k].group === 'grid') patch[k] = DEFAULTS[k];
 		});
+		dispatch(applyFields({ fields: patch }));
 	}
 	var rhythmCfg = { model: config.TraceModel, trace: config.TraceTrace, decay: config.TraceDecay };
 	var pageHead = {
@@ -1644,6 +1709,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	}[page];
 
 	function railItem(item) {
+		var Ico = ICONS[item.key];
 		return (
 			<button
 				type="button"
@@ -1654,40 +1720,66 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 				aria-current={page === item.key ? 'page' : undefined}
 				onClick={function (e) { pickPage(item.key, e.currentTarget); }}
 			>
-				{ICONS[item.key]}
-				<span className="rp-rail-name">{item.name}</span>
+			{/* 装饰性图标不参与 Tab 序列（Chrome 会把 inline SVG 根纳入顺序焦点导航） */}
+			<Ico size={22} strokeWidth={1.75} focusable="false" tabIndex={-1} aria-hidden="true" />
+			<span className="rp-rail-name">{item.name}</span>
 			</button>
 		);
 	}
 
 	return (
 		<div className="rp-shell no-print">
-			<nav className={'rp-rail' + (railCollapsed ? ' is-collapsed' : '')} aria-label="功能分类">
-				<button
-					type="button"
-					className="rp-rail-fold"
-					title={railCollapsed ? '展开侧栏' : '收起侧栏'}
-					aria-label={railCollapsed ? '展开侧栏' : '收起侧栏'}
-					aria-expanded={railCollapsed ? 'false' : 'true'}
-					onClick={toggleRail}
-				>
-					{railCollapsed ? '»' : '«'}
-				</button>
-				{RAIL_MAIN.map(function (item) { return railItem(item); })}
-				<div className="rp-rail-spacer" />
-				<button
-					type="button"
-					title="关于 · 设置导入导出"
-					className={'rp-rail-item rp-rail-more' + (page === 'more' ? ' is-current' : '')}
-					aria-current={page === 'more' ? 'page' : undefined}
-					onClick={function (e) { pickPage('more', e.currentTarget); }}
-				>
-					{ICONS.more}
-					<span className="rp-rail-name">更多</span>
-				</button>
+		<div className={'rp-rail' + (railCollapsed ? ' is-collapsed' : '')}>
+			<button
+				type="button"
+				className="rp-rail-brand"
+				title="墨帖 · 回到内容页"
+				aria-label="墨帖 · 回到内容页"
+				onClick={function (e) { pickPage('content', e.currentTarget); }}
+			>
+				<span className="rp-seal rp-rail-seal" aria-hidden="true">帖</span>
+			</button>
+			<nav className="rp-rail-nav" aria-label="功能分类">
+			{RAIL_MAIN.slice(0, 1).map(function (item) { return railItem(item); })}
+			<div className="rp-rail-divider" role="presentation" />
+			{RAIL_MAIN.slice(1, 2).map(function (item) { return railItem(item); })}
+			<div className="rp-rail-divider" role="presentation" />
+			{RAIL_MAIN.slice(2).map(function (item) { return railItem(item); })}
+			<div className="rp-rail-spacer" />
+			<div className="rp-rail-divider" role="presentation" />
+			<button
+				type="button"
+				data-page="more"
+				title="关于 · 设置导入导出"
+				aria-label="更多"
+				className={'rp-rail-item rp-rail-more' + (page === 'more' ? ' is-current' : '')}
+				aria-current={page === 'more' ? 'page' : undefined}
+				onClick={function (e) { pickPage('more', e.currentTarget); }}
+			>
+				<MoreHorizontal size={22} strokeWidth={1.75} focusable="false" tabIndex={-1} aria-hidden="true" />
+				<span className="rp-rail-name">更多</span>
+			</button>
 			</nav>
+			<button
+				type="button"
+				className="rp-rail-fold"
+				title={railCollapsed ? '展开侧栏' : '收起侧栏'}
+				aria-label={railCollapsed ? '展开侧栏' : '收起侧栏'}
+				aria-expanded={railCollapsed ? 'false' : 'true'}
+				onClick={toggleRail}
+			>
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+					strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+					{railCollapsed ? (
+						<><path d="M13 6l5 6-5 6" /><path d="M7 6l5 6-5 6" /></>
+					) : (
+						<><path d="M11 6l-5 6 5 6" /><path d="M17 6l-5 6 5 6" /></>
+					)}
+				</svg>
+			</button>
+		</div>
 			<div className="rp-panel-scrim" onClick={closeDrawer} aria-hidden="true" />
-			<aside className={'rp-panel' + (isNarrow && drawerOpen ? ' is-open' : '')} aria-hidden={isNarrow && !drawerOpen ? 'true' : undefined}>
+			<aside ref={panelRef} tabIndex={-1} className={'rp-panel' + (isNarrow && drawerOpen ? ' is-open' : '')} aria-hidden={isNarrow && !drawerOpen ? 'true' : undefined}>
 				<div className="rp-page-head">
 					<button type="button" className="rp-panel-close" aria-label="关闭面板" onClick={closeDrawer}>×</button>
 					<h2>{pageHead.title}</h2>
@@ -1778,7 +1870,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 									maxLength={schema.Title.max}
 									value={config.Title}
 									placeholder="如：基本笔画练习"
-									onChange={function () { field('Title', e.target.value); }}
+									onChange={function (e) { field('Title', e.target.value); }}
 								/>
 							</div>
 							<p className="rp-page-note">已输入 {contentStats.rows} 行 · 约 {contentStats.pages} 页</p>
@@ -1798,15 +1890,18 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 								/>
 							</div>
 							{config.Mode === 'english' && (
-								<div className="rp-field rp-check">
-									<input
-										id="engPairCase"
-										type="checkbox"
-										checked={config.EngPairCase}
-										onChange={function (e) { field('EngPairCase', e.target.checked); }}
-									/>
-									<label htmlFor="engPairCase">大小写成对（Aa Bb…），仅解析期展开，不改写内容</label>
-								</div>
+								<>
+									<div className="rp-field rp-check">
+										<input
+											id="engPairCase"
+											type="checkbox"
+											checked={config.EngPairCase}
+											onChange={function (e) { field('EngPairCase', e.target.checked); }}
+										/>
+										<label htmlFor="engPairCase">大小写成对（Aa Bb…）</label>
+									</div>
+									<p className="rp-hint-note">仅在解析期展开为成对大小写，不改写输入内容。</p>
+								</>
 							)}
 							<div className="rp-field">
 								<label htmlFor="title">标题（可选）</label>
@@ -2006,7 +2101,11 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 										key={s.key}
 										className="rp-scheme-btn"
 										title={'套用「' + s.name + '」的一组外观设置'}
-										onClick={function () { Object.keys(s.apply).forEach(function (k) { field(k, s.apply[k]); }); }}
+										onClick={function () {
+											var patch = {};
+											Object.keys(s.apply).forEach(function (k) { patch[k] = s.apply[k]; });
+											dispatch(applyFields({ fields: patch }));
+										}}
 									>
 										{s.name}
 									</button>
@@ -2157,7 +2256,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 							<p className="rp-hint-note">自动：拼音格与内部线同粗，其余为 2 倍。</p>
 						</div>
 						<div className="rp-field">
-							<label>虚线样式</label>
+							<label>虚线形态</label>
 							<div className="rp-tpl">
 								{ZG_DASH_STYLES.map(function (s) {
 									return (
@@ -2203,8 +2302,10 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 							checked={config.ZgCrisp}
 							onChange={function (e) { field('ZgCrisp', e.target.checked); }}
 						/>
-						<label htmlFor="zgCrisp">细线锐利（不抗锯齿，斜线会有锯齿感）</label>
+						<label htmlFor="zgCrisp">细线锐利</label>
 					</div>
+					{/* 副作用说明常驻：无论开关都应知道斜线代价 */}
+					<p className="rp-hint-note">关闭抗锯齿，横竖线更锐利；斜线可能出现锯齿感。</p>
 				</Group>
 				</div>
 			)}
@@ -2221,6 +2322,8 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 												type="button"
 												key={key}
 												title={INK_NAMES[key] || key}
+												aria-label={'墨色 ' + (INK_NAMES[key] || key)}
+												aria-pressed={config.InkColor === key}
 												className={config.InkColor === key ? 'is-active' : ''}
 												style={{ background: INK_COLORS[key] }}
 												onClick={function () { field('InkColor', key); }}
@@ -2237,12 +2340,13 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 									/* auto = 跟随范字色并减半透明度：色块取当前 InkColor 并整体半透明 */
 									var bg = isAuto ? (INK_COLORS[config.InkColor] || INK_COLORS.cinnabar) : INK_COLORS[key];
 									return (
-										<button
-											type="button"
-											key={key}
-											title={TRACE_COLOR_NAMES[key]}
-											aria-label={TRACE_COLOR_NAMES[key]}
-											className={(config.TraceColor === key ? 'is-active ' : '') + (isAuto ? 'is-trace-auto' : '')}
+											<button
+												type="button"
+												key={key}
+												title={TRACE_COLOR_NAMES[key]}
+												aria-label={'描红颜色 ' + TRACE_COLOR_NAMES[key]}
+												aria-pressed={config.TraceColor === key}
+												className={(config.TraceColor === key ? 'is-active ' : '') + (isAuto ? 'is-trace-auto' : '')}
 											style={{ background: bg }}
 											onClick={function () { field('TraceColor', key); }}
 										/>
@@ -2328,8 +2432,10 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 								checked={config.StrokeAnim}
 								onChange={function (e) { field('StrokeAnim', e.target.checked); }}
 							/>
-							<label htmlFor="strokeAnim">笔顺动画（放大预览内点击「播放笔顺」）</label>
+							<label htmlFor="strokeAnim">笔顺动画</label>
 						</div>
+						{/* 用法说明常驻：开启前也应知道触发方式 */}
+						<p className="rp-hint-note">开启后，单字放大预览内可点「播放笔顺」观看书写顺序。</p>
 						<div className="rp-field rp-check">
 							<input
 								id="strokeOrder"
@@ -2377,7 +2483,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 								<button type="button" className="rp-btn" onClick={onShareLink} title="把内容与当前版式编码进链接，复制发给朋友打开即可练">
 									分享链接
 								</button>
-								<button type="button" className="rp-btn" onClick={onShareQr} title="生成二维码，手机扫码即可打开该链接">
+								<button type="button" className="rp-btn" onClick={function (e) { onShareQr(e); }} title="生成二维码，手机扫码即可打开该链接">
 									分享二维码
 								</button>
 								<button type="button" className="rp-btn" disabled={pdfBusy || !online} onClick={onExportPdf}
@@ -2394,6 +2500,9 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 								</button>
 								<button type="button" className="rp-btn rp-btn-primary" disabled={pdfBusy} onClick={onPrint || function () { window.print(); }}>打印</button>
 							</div>
+							{!online ? (
+								<p className="rp-hint-note">当前为本地模式：可打印或导出 PNG；「导出 PDF」需连接桌面内核（见「更多 → 接入」）。</p>
+							) : null}
 						</Group>
 					</div>
 				)}
@@ -2406,8 +2515,9 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 						<SettingsIO />
 						<AccessGroup />
 						<BackupGroup />
-						<p className="rp-about-text">墨帖是一套纯前端字帖工具：内容、版式、字格与字体均在本地处理，可导出 PDF 或直接打印。</p>
-						<p className="rp-version">墨帖 v{__ZITIE_VERSION__}</p>
+						<Group title="关于">
+							<p className="rp-about-text">墨帖 v{__ZITIE_VERSION__} —— 一套纯前端字帖工具：内容、版式、字格与字体均在本地处理，可导出 PDF 或直接打印。</p>
+						</Group>
 						<UpdateGroup />
 						<ResourceModeGroup />
 					</div>
@@ -2415,9 +2525,9 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 			</aside>
 			{/* 分享二维码浮层（D4） */}
 			{shareQr && (
-				<div className="rp-shareqr-scrim" onClick={function () { setShareQr(null); }}>
-					<div ref={shareQrRef} className="rp-shareqr-modal" role="dialog" aria-modal="true" aria-label="分享二维码" onClick={function (e) { e.stopPropagation(); }}>
-						<h3 className="rp-shareqr-title">扫码打开字帖</h3>
+				<div className="rp-scrim" onClick={function () { setShareQr(null); }}>
+					<div ref={shareQrRef} className="rp-modal" role="dialog" aria-modal="true" aria-label="分享二维码" onClick={function (e) { e.stopPropagation(); }}>
+						<h3 className="rp-modal-title">扫码打开字帖</h3>
 						<canvas ref={shareQrCanvasRef} className="rp-shareqr-canvas" width="260" height="260" />
 						{!shareQr.matrix.ok && (
 							<p className="rp-shareqr-note rp-shareqr-warn">链接过长，二维码无法容纳；请使用「分享链接」或「更多 → 导出 JSON」。</p>

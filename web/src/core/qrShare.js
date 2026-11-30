@@ -35,9 +35,13 @@ export function drawQrCanvas(canvas, matrix, quietModules) {
 	if (!ctx) return;
 	var n = matrix.size;
 	var quiet = quietModules || 4;
+	/* 以首帧的 CSS 显示尺寸为基准（不再回读 attr，否则 attr×dpr 会逐次放大）；
+	 * 同时显式写 style 锁定，保证高分屏下画布不撑破浮层。 */
 	var cssSize = canvas.clientWidth || canvas.width || 260;
-	canvas.width = cssSize * (window.devicePixelRatio || 1);
-	canvas.height = cssSize * (window.devicePixelRatio || 1);
+	canvas.style.width = cssSize + 'px';
+	canvas.style.height = cssSize + 'px';
+	canvas.width = Math.round(cssSize * (window.devicePixelRatio || 1));
+	canvas.height = Math.round(cssSize * (window.devicePixelRatio || 1));
 	var unit = canvas.width / (n + quiet * 2);
 	ctx.fillStyle = '#FFFFFF';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);

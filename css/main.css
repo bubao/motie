@@ -19,6 +19,10 @@
 	--ui-subtle: #F9FAFB;       /* 标签 / 次要底 */
 	--ui-active: #F7F7F8;       /* 选中态底 */
 	--ui-active-warm: #FDF3F2;  /* 选中态暖底（模板 / 字体） */
+	/* 语义状态色（toast 左边条 / 星标）：随主题切换，避免深色下沿用浅色值偏暗 */
+	--star: #C9930A;
+	--success: #2f9e63;
+	--info: #6b7280;
 	--font-kai: "Kaiti SC", "STKaiti", "KaiTi", "TW-Kai", "DFKai-SB", serif;
 	--font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 	/* 界面字号档（F2）：界面控件 / 标题 / 辅助共用；预览纸内字号由毫米值派生，不入档 */
@@ -28,6 +32,9 @@
 	--fs-lg: 15px;   /* 区块标题 / 浮层标题 */
 	--fs-xl: 16px;   /* 页面标题 / 品牌名 */
 	--fs-2xl: 22px;  /* 展示用：字体预览 / 空态图标 */
+	/* 原生控件（select 弹层 / checkbox / 滚动条）配色跟随主题；
+	 * 未声明时深色界面会弹出浅色系统菜单（WKWebView 同样按 color-scheme 渲染） */
+	color-scheme: light;
 }
 
 /* 深色主题：只覆盖变量，组件样式不变（由 html 上的 data-theme 驱动） */
@@ -45,6 +52,17 @@ html[data-theme="dark"] {
 	--ui-subtle: #262A30;
 	--ui-active: #2A2E34;
 	--ui-active-warm: #2E1F1D;
+	/* 语义状态色：深色下提亮一档，保持与亮色同等的可读性 */
+	--star: #DBAC52;
+	--success: #46BE86;
+	--info: #9CA2AA;
+	color-scheme: dark;
+}
+
+/* 选项行配色再兵一重：部分平台忽略 color-scheme 时至少不白底 */
+html[data-theme="dark"] select option {
+	background-color: var(--sheet);
+	color: var(--ink);
 }
 
 /* 深色主题主按钮改用更深的朱砂底，保证白字对比度 ≥4.5（WCAG AA，U1） */
@@ -68,13 +86,43 @@ body {
 	background-size: 22px 22px;
 	color: var(--ink);
 	font-family: var(--font-ui);
-	font-size: 15px;
+	font-size: var(--fs-lg);
 	line-height: 1.6;
+	/* 数字等宽：动态计数（行数 / 页数 / mm / 进度 done-total）不抖动 */
+	font-variant-numeric: tabular-nums;
 	-webkit-font-smoothing: antialiased;
 }
 
 ::selection {
 	background: rgba(176, 58, 44, .16);
+}
+
+/* 滚动条细化：原生粗滑块在深色界面里突兀。webkit 伪元素全局生效；
+ * Firefox 走 scrollbar-width / scrollbar-color，半透明中灰在两套主题下都克制 */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	background: rgba(128, 124, 116, .5);
+	border: 2px solid transparent;
+	border-radius: 5px;
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: rgba(128, 124, 116, .78);
+	background-clip: padding-box;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: rgba(128, 124, 116, .5) transparent;
 }
 
 /* ==================== 字帖正文 ==================== */
@@ -405,7 +453,7 @@ body {
 	gap: 14px;
 	padding: 34px 32px 26px;
 	background: var(--sheet);
-	border-radius: 14px;
+	border-radius: 12px;
 	box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
 }
 
@@ -433,7 +481,7 @@ body {
 	padding: 0;
 	border: none;
 	background: transparent;
-	font-size: 22px;
+	font-size: var(--fs-2xl);
 	line-height: 1;
 	color: var(--ink-faint);
 	cursor: pointer;
@@ -442,13 +490,13 @@ body {
 
 .overlay-close:hover,
 .overlay-close:focus {
-	background: rgba(0, 0, 0, .06);
-	color: var(--ink);
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
 }
 
 .overlay-pinyin {
 	min-height: 22px;
-	font-family: "Helvetica Neue", "Arial Unicode MS", "PingFang SC", sans-serif;
+	font-family: var(--font-ui);
 	font-size: 18px;
 	letter-spacing: .08em;
 	color: var(--ink-soft);
@@ -560,7 +608,7 @@ body.custom-font .overlay-stage {
 		--sheet: #FFFEF8;
 		--ink: #23262B;
 		--ink-soft: #666D78; /* 与 --paper 对比度 ≥4.5（WCAG AA，U1） */
-	--ink-faint: #686D75;
+		--ink-faint: #686D75;
 		--line: #E3DCCB;
 		--cinnabar: #B03A2C;
 		--cinnabar-deep: #8E2C21;

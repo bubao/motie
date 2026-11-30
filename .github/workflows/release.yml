@@ -26,6 +26,7 @@ jobs:
   test:
     name: CI Gate (fmt / vet / race / frontend tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -72,12 +73,14 @@ jobs:
       - name: Generate brand assets (appicon / app.ico / app.manifest)
         run: make gen-assets
 
-      - name: Install frontend deps & run full tests
+      - name: Install frontend deps & run full tests (vendor)
         # 先 build：smoke.test.mjs 是「构建后产物检查」（dist/ 静态完整性 + headless 直开），
-        # 且 tools/build.js 的 lite 双份产物一致性断言只在构建时触发
+        # 且 tools/build.js 的 lite 双份产物一致性断言只在构建时触发。
+        # 用 --vendor 口径：embed 进桌面应用的正是这份 dist（goreleaser hooks 同样构建）。
         run: |
           npm ci
-          npm run build
+          npm run vendor
+          npm run build -- --vendor
           npm test
 
   # ==========================================================================
@@ -88,6 +91,7 @@ jobs:
     name: GoReleaser (Windows / Linux)
     runs-on: ubuntu-latest
     needs: test
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -173,6 +177,7 @@ jobs:
     name: Windows Installer (NSIS)
     runs-on: ubuntu-latest
     needs: goreleaser
+    timeout-minutes: 20
     env:
       TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
 
@@ -201,16 +206,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nsis imagemagick
 
-      - name: Build frontend (offline vendor)
+      - name: Install deps & generate brand assets
         run: |
           # tools/build.js 复制 build/appicon.png → dist/icon.png：该图代码化生成、
           # 不入库，必须先于构建产出（与 goreleaser hooks / Makefile 口径一致）
           make gen-assets
           npm ci
           npm run vendor
-          npm run build -- --vendor
 
       - name: Build Windows app & installer
+        # packager 内部会执行 npm run build -- --vendor（复用上面备好的依赖与 vendor 资源）
         run: scripts/package.sh windows "${TAG_NAME#v}" amd64
 
       - name: Generate checksums & upload
@@ -243,6 +248,7 @@ jobs:
     name: macOS Apps (arm64 / amd64)
     runs-on: macos-latest
     needs: goreleaser
+    timeout-minutes: 45
 
     env:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -302,8 +308,10 @@ jobs:
       - name: Verify archives & generate checksums
         run: |
           set -euo pipefail
+          zip_count=0
           for ZIP in "dist-desktop/Motie-${VERSION}-macOS-"*.zip; do
             test -s "${ZIP}" || continue
+            zip_count=$((zip_count + 1))
             TMP="$(mktemp -d)"
             unzip -q "${ZIP}" -d "${TMP}"
             APP="${TMP}/Motie.app"
@@ -312,9 +320,18 @@ jobs:
             echo "[macos-app] 校验通过: $(basename "${ZIP}")"
             rm -rf "${TMP}"
           done
+          # zip 是 macOS 分发的底线产物，全部缺席即视为打包失败（不再静默跳过）
+          [ "${zip_count}" -gt 0 ] || { echo "[ERROR] 未找到任何 Motie-${VERSION}-macOS-*.zip"; exit 1; }
           cd dist-desktop
           rm -f checksums-macos.txt
-          sha256sum Motie-*.dmg Motie-*-macOS-*.zip > checksums-macos.txt
+          # DMG 在非交互会话可能整体缺席（packager 已降级为仅 zip 可用）：
+          # 只校验实际存在的产物，不再因 sha256sum 通配符无匹配而误报 job 失败
+          # （不用空数组收集：runner 的 bash 3.2 + set -u 会把空数组展开当作未绑定）
+          shopt -s nullglob
+          for f in Motie-*.dmg Motie-*-macOS-*.zip; do
+            [ -f "$f" ] || continue
+            sha256sum "$f" >> checksums-macos.txt
+          done
           echo "[macos-app] SHA256 校验清单:"
           cat checksums-macos.txt
 

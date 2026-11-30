@@ -99,7 +99,7 @@ export default function App() {
 				{/* 输出动作已移入「输出」页（P2-7）：顶栏只留品牌与主题 */}
 				<div className="rp-top-actions">
 					{backend === 'mock' ? (
-						<span className="rp-backend-chip" title="未检测到桌面内核：配置 / 字体 / 字帖仅保存在本机浏览器存储中——刷新仍在，但不跟随账号、换设备不保留。">本地模式</span>
+						<span className="rp-backend-chip" title="未检测到桌面内核：配置 / 字体 / 字帖仅保存在本机浏览器存储中——刷新仍在，但不跟随账号、换设备不保留。"><span className="rp-backend-dot" aria-hidden="true" />本地模式</span>
 					) : null}
 					<div className="rp-theme" role="group" aria-label="主题">
 						{THEME_KEYS.map(function (k) {
