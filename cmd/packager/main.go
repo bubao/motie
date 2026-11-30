@@ -470,12 +470,19 @@ func packageWindows(root, version string) error {
 	if _, err := exec.LookPath("makensis"); err == nil {
 		setupExe := filepath.Join(DistDir, fmt.Sprintf("motie-%s-windows-%s-setup.exe", version, arch))
 		info("[Windows] 编译 NSIS 安装器...")
-		nsisCmd := exec.Command("makensis",
-			"-DVERSION="+version,
-			"-DEXE_SRC="+exePath,
-			"-DOUT_FILE="+setupExe,
+		nsisArgs := []string{
+			"-DVERSION=" + version,
+			"-DEXE_SRC=" + exePath,
+			"-DOUT_FILE=" + setupExe,
 			"scripts/installer.nsi",
-		)
+		}
+		// 安装器 / 卸载器图标复用 PE 资源同源的品牌 .ico（缺失时 NSIS 用默认图标）。
+		if ico, err := filepath.Abs(filepath.Join(root, "build", "app.ico")); err == nil {
+			if _, statErr := os.Stat(ico); statErr == nil {
+				nsisArgs = append(nsisArgs, "-DICO="+ico)
+			}
+		}
+		nsisCmd := exec.Command("makensis", nsisArgs...)
 		nsisCmd.Dir = root
 		if err := nsisCmd.Run(); err == nil {
 			ok("安装器: %s", setupExe)

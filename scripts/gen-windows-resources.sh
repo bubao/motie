@@ -56,8 +56,9 @@ resolve_rsrc_bin() {
 RSRC_BIN="$(resolve_rsrc_bin || true)"
 
 if [ -z "$RSRC_BIN" ] || [ ! -x "$RSRC_BIN" ]; then
-  echo "[INFO] 安装 rsrc 工具 (github.com/akavel/rsrc)..."
-  go install github.com/akavel/rsrc@latest
+  echo "[INFO] 安装 rsrc 工具 (github.com/akavel/rsrc@v0.10.2)..."
+  # 锁定最新正式 release，避免 @latest 随主干漂移影响构建可重复性
+  go install github.com/akavel/rsrc@v0.10.2
   RSRC_BIN="$(resolve_rsrc_bin || true)"
 fi
 

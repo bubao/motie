@@ -23,6 +23,14 @@ SetCompressor /SOLID lzma
   !define OUT_FILE "motie-setup.exe"
 !endif
 
+!ifndef ICO
+  !define ICO "build/app.ico"
+!endif
+
+; 安装器 / 卸载器图标：须在 !include "MUI2.nsh" 之前定义（MUI 内部以 !ifndef 兜默认值）
+!define MUI_ICON "${ICO}"
+!define MUI_UNICON "${ICO}"
+
 !define APP_NAME         "Motie"
 !define APP_EXE          "motie.exe"
 !define APP_UNINSTALL_ID "Motie"
