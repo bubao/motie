@@ -87,7 +87,11 @@ check('单文件头部引用 manifest 与图标',
 var CANDIDATES = [
 	'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 	'/Applications/Chromium.app/Contents/MacOS/Chromium',
-	'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+	'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+	'/usr/bin/google-chrome',
+	'/usr/bin/google-chrome-stable',
+	'/usr/bin/chromium',
+	'/usr/bin/chromium-browser'
 ];
 var chrome = CANDIDATES.find(function (p) { return exists(p); });
 if (!chrome) {
