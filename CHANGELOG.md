@@ -38,6 +38,9 @@
   并在 macOS 产物校验中比对 `Info.plist` 版本，避免「先发后败」或错版发布。
 - 打包归档过滤 `.DS_Store` 等 Finder / Spotlight 噪声条目；Release 说明补 macOS 资产行与
   校验和清单说明。
+- `PUT /api/files` / `PUT /api/config` 补请求体上限（超限返回 413），不再无上限读取 body；
+  归档 zip 改为逐文件即时关闭句柄（原 `defer` 在遍历内累积 fd，大目录可能耗尽句柄）。
+- `make lint` 的跨平台 vet 去掉 `|| true`，失败即中断——此前交叉编译检查报错也会被吞掉。
 - 更新检查对齐 slidev：失败结果加 5min 负缓存（不再网络抖动时反复请求）、版本比较改为
   SemVer（含预发布语义 `x.y.z-beta < x.y.z`），并注明检查请求随环境变量代理（HTTPS_PROXY）。
 ---

@@ -636,9 +636,13 @@ func zipDirectory(srcDir, destZip, rootPrefix string) error {
 		if err != nil {
 			return err
 		}
-		defer file.Close()
-		_, err = io.Copy(writer, file)
-		return err
+		// 显式关闭：Walk 期间 defer 会把所有打开的文件句柄累积到遍历结束，大目录可能耗尽 fd。
+		_, copyErr := io.Copy(writer, file)
+		closeErr := file.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
 	})
 	if walkErr != nil {
 		_ = w.Close()

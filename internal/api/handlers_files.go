@@ -42,9 +42,15 @@ func (s *Server) handleFilesPut(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "files service unavailable"})
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxWorkspaceFileSize)
 	var f domain.WorkspaceFile
 	if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		status, msg := http.StatusBadRequest, "invalid json"
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			status, msg = http.StatusRequestEntityTooLarge, "content too large"
+		}
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 	if err := s.deps.Files.Write(f); err != nil {

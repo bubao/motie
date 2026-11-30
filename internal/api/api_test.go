@@ -1074,3 +1074,20 @@ func TestFilesPutSyncsLibraryChars(t *testing.T) {
 		t.Fatalf("再次落盘后 = %+v（期望 chars=1、title=我的春晓、favorite=true）", got)
 	}
 }
+
+/* PUT /api/files 与 PUT /api/config 对超限 body 返回 413（避免无上限读取占用内存）。 */
+func TestWriteEndpointsRejectOversizeBody(t *testing.T) {
+	s, _, _ := testServerWithFiles(t)
+
+	filesBody := `{"path":"workspace/big.txt","content":"` + strings.Repeat("字", domain.MaxWorkspaceFileSize) + `"}`
+	rec := do(t, s.Handler(), http.MethodPut, "/api/files", "", io.NopCloser(strings.NewReader(filesBody)))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("超限 files body → %d %s，期望 413", rec.Code, rec.Body.String())
+	}
+
+	cfgBody := `{"k":"` + strings.Repeat("v", domain.MaxConfigPatchSize) + `"}`
+	rec = do(t, s.Handler(), http.MethodPut, "/api/config", "", io.NopCloser(strings.NewReader(cfgBody)))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("超限 config patch → %d %s，期望 413", rec.Code, rec.Body.String())
+	}
+}

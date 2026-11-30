@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"motie/internal/domain"
@@ -69,9 +70,15 @@ func (s *Server) handleConfigPut(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxConfigPatchSize)
 	var patch map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		status, msg := http.StatusBadRequest, "invalid json"
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			status, msg = http.StatusRequestEntityTooLarge, "content too large"
+		}
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 	cfg, err := mergeConfigPatch(cur, patch)

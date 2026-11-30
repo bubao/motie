@@ -145,8 +145,8 @@ test-frontend: build-frontend
 lint:
 	@echo "$(BLUE)[INFO]$(RESET) go vet ./...（另含三平台交叉 vet）..."
 	@go vet ./...
-	@CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./... || true
-	@CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go vet ./... || true
+	@CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+	@CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go vet ./...
 
 fmt:
 	@gofmt -l -w .

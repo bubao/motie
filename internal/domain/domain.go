@@ -130,6 +130,12 @@ const MaxFontFileSize = 20 * 1024 * 1024
 /* MaxPDFSize：单次导出的总体积上限（多页 JPEG 上传 + Go 生成的 PDF），留足千页级余量。 */
 const MaxPDFSize = 256 * 1024 * 1024
 
+/* MaxWorkspaceFileSize：单个工作区内容源（PUT /api/files 的 txt / md JSON）体积上限。 */
+const MaxWorkspaceFileSize = 16 * 1024 * 1024
+
+/* MaxConfigPatchSize：设置保存 patch（PUT /api/config）体积上限，远大于实际配置体积。 */
+const MaxConfigPatchSize = 1 * 1024 * 1024
+
 /* ---------- PDF / 打印（PDF 由 Go 组装页面图像生成；打印仍由前端面板承接） ---------- */
 
 type PrintRequest struct {
