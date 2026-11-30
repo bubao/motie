@@ -469,6 +469,14 @@ func packageWindows(root, version string) error {
 
 	if _, err := exec.LookPath("makensis"); err == nil {
 		setupExe := filepath.Join(DistDir, fmt.Sprintf("motie-%s-windows-%s-setup.exe", version, arch))
+		// makensis 的 File / OutFile 相对路径基准不是本进程 CWD（实测相对 EXE_SRC 会报
+		// no files found），统一转绝对路径后再传给 -D。
+		if abs, err := filepath.Abs(exePath); err == nil {
+			exePath = abs
+		}
+		if abs, err := filepath.Abs(setupExe); err == nil {
+			setupExe = abs
+		}
 		info("[Windows] 编译 NSIS 安装器...")
 		nsisArgs := []string{
 			"-DVERSION=" + version,
