@@ -95,28 +95,37 @@ jobs:
           npm test
 
   # 临时诊断：Windows NSIS 安装器在 Ubuntu makensis 下秒败（v0.0.3 起 setup.exe 一直缺席），
-  # packager 此前吞掉 makensis 输出导致无法定位。此 job 仅在 master 推送时复现并打印真实报错。
+  # packager 此前吞掉 makensis 输出导致无法定位。此 job 仅在 master 推送时完整复现 packager
+  # 的 Windows 打包调用（含真实 13MB 内核），以拿到 makensis 的真实报错。
   nsis-diagnose:
     name: NSIS diagnose (temporary)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.2'
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install NSIS
         run: |
           sudo apt-get update
-          sudo apt-get install -y nsis
+          sudo apt-get install -y nsis imagemagick
           makensis -VERSION
-      - name: Generate brand assets
-        run: make gen-assets
-      - name: Reproduce makensis
+      - name: Brand assets & deps
         run: |
-          head -c 200000 /dev/urandom > build/dummy-motie.exe
+          make gen-assets
+          npm ci
+          npm run vendor
+      - name: Reproduce packager Windows build
+        run: |
           set +e
-          makensis -DVERSION=0.0.0 -DEXE_SRC="$PWD/build/dummy-motie.exe" \
-            -DOUT_FILE=/tmp/motie-setup.exe -DICO="$PWD/build/app.ico" scripts/installer.nsi
-          echo "makensis rc=$?"
+          scripts/package.sh windows 0.0.4 amd64
+          echo "package.sh rc=$?"
+          ls -la dist-desktop/
