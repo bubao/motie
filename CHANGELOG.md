@@ -15,8 +15,6 @@
 
 ## [v0.0.4] - 2026-11-30
 
-[对比 v0.0.3...v0.0.4]: https://github.com/bubao/motie/compare/v0.0.3...v0.0.4
-
 ### 修复
 
 - 字体索引冷启动并发加载改为 double-check 写锁：原实现持读锁回写 `s.index`，属数据竞争
@@ -153,7 +151,8 @@
   双包 ldflags 注入、发版向导与 DMG / NSIS / AppImage 分发链（详见 `doc/desktop-architecture.md`）；
 - CI：Node 24、GoReleaser before hooks 补 `npm ci`、embed 占位产物保留。
 
-[Unreleased]: https://github.com/bubao/motie/compare/v0.0.3...HEAD
+[Unreleased]: https://github.com/bubao/motie/compare/v0.0.4...HEAD
+[v0.0.4]: https://github.com/bubao/motie/compare/v0.0.3...v0.0.4
 [v0.0.3]: https://github.com/bubao/motie/compare/v0.0.2...v0.0.3
 [v0.0.2]: https://github.com/bubao/motie/compare/v0.0.1...v0.0.2
 [v0.0.1]: https://github.com/bubao/motie/releases/tag/v0.0.1
