@@ -54,6 +54,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         return true
     }
 
+    // MARK: 退出收口
+
+    func applicationWillTerminate(_ notification: Notification) {
+        notifyBackendShutdown()
+    }
+
+    /// 通知 Go 内核统一收尾（POST /api/shutdown）：否则壳退出后内核变孤儿进程，
+    /// 继续占用端口——下次启动只会走「已有实例」分支，Dock 也常驻。
+    /// 请求失败或超时不阻断退出（内核已死 / 正在关闭中都属正常）。
+    private func notifyBackendShutdown() {
+        guard var components = URLComponents(url: serverURL, resolvingAgainstBaseURL: false) else { return }
+        components.path = "/api/shutdown"
+        guard let url = components.url else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 2
+        let semaphore = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { _, _, _ in semaphore.signal() }.resume()
+        _ = semaphore.wait(timeout: .now() + 2.5)
+    }
+
     /// 当前操作对象：key 窗口优先，其次最后一个窗口（多窗口下不误伤其它窗口）。
     private var activeWindow: NSWindow? {
         NSApp.keyWindow ?? windows.last

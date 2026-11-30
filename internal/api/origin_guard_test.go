@@ -96,7 +96,13 @@ func TestAllWriteRoutesGuardedByOrigin(t *testing.T) {
 			t.Errorf("写路由 %s %s 跨域应 403，实际 %d（疑似漏挂 sameOrigin）", parts[0], path, rec.Code)
 		}
 
-		rec = do(t, h, parts[0], path, "http://127.0.0.1:39130", nil)
+		/* 本机 Origin 应放行；RemoteAddr 置回环，与真实本机壳一致
+		 * （shutdown 等路由额外要求回环来源，见 TestShutdownRoute）。 */
+		req := httptest.NewRequest(parts[0], path, nil)
+		req.Header.Set("Origin", "http://127.0.0.1:39130")
+		req.RemoteAddr = "127.0.0.1:5678"
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
 		if rec.Code == http.StatusForbidden {
 			t.Errorf("写路由 %s %s 本机 Origin 被误拦（403）", parts[0], path)
 		}

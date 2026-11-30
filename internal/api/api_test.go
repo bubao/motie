@@ -84,6 +84,44 @@ func doWithHeader(t *testing.T, h http.Handler, method, path, origin string, bod
 	return rec
 }
 
+/* POST /api/shutdown：仅回环来源触发关闭回调（异步执行）；非回环拒绝；未注入回调时 501。 */
+func TestShutdownRoute(t *testing.T) {
+	s, _ := testServer(t)
+	fired := make(chan struct{}, 1)
+	s.SetOnShutdown(func() { fired <- struct{}{} })
+
+	req := httptest.NewRequest(http.MethodPost, "/api/shutdown", nil)
+	req.RemoteAddr = "127.0.0.1:5678"
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("回环 POST /api/shutdown → %d，期望 204", rec.Code)
+	}
+	select {
+	case <-fired:
+	case <-time.After(time.Second):
+		t.Fatal("关闭回调未被触发")
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/shutdown", nil)
+	req.RemoteAddr = "192.0.2.9:1234"
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("非回环来源应 403，实际 %d", rec.Code)
+	}
+
+	/* 未注入回调（组合根未接线）不得 panic / 误报成功 */
+	s2, _ := testServer(t)
+	req = httptest.NewRequest(http.MethodPost, "/api/shutdown", nil)
+	req.RemoteAddr = "[::1]:5678"
+	rec = httptest.NewRecorder()
+	s2.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotImplemented {
+		t.Errorf("未注入回调应 501，实际 %d", rec.Code)
+	}
+}
+
 /* 字体标签路由（F-a）。 */
 func TestFontTagsRoute(t *testing.T) {
 	dir := t.TempDir()

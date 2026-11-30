@@ -88,6 +88,9 @@ func run() error {
 		return err
 	}
 	defer func() { _ = a.Close() }()
+	/* 本机原生壳退出前会 POST /api/shutdown，这里把 main 的 cancel 交给它触发统一收尾；
+	 * 缺此接线时壳退而内核留守，端口被孤儿进程占用（见 internal/app.SetShutdownHandler）。 */
+	a.SetShutdownHandler(cancel)
 
 	opts := Options{Port: *port, Bind: *bind}
 	err = Run(ctx, a, opts, func(readyPort int) {

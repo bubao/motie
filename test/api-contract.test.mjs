@@ -59,6 +59,8 @@ const mockByMethod = {
 const EXEMPT = {
 	'GET /api/events': 'SSE 由 EventSource 直连，不经 transport',
 	'GET /api/fonts/file/{id}': '字体二进制经 resolve() 拼绝对地址直取，不走 transport.get',
+	/* 退出收口通道：只由原生壳在退出前直接请求内核（见 native_macos/main.swift），web 侧不会调用 */
+	'POST /api/shutdown': '仅原生壳直连内核的生命周期通道，不经前端 transport',
 };
 function wildcardKey(path) {
 	return path.replace(/\/\{[^}]+\}$/, '/*');

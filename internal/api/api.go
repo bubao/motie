@@ -142,14 +142,20 @@ type Deps struct {
 	WebFS   fs.FS // //go:embed dist
 	Bus     *Bus
 	Version string
+
+	/* OnShutdown 由本机原生壳在退出前经 POST /api/shutdown 触发（可 nil）。
+	 * 用途：取消主 Context，让 serve.Run 走统一收尾（关服务、关索引库），
+	 * 避免「壳退而内核留守」的孤儿进程占用端口。 */
+	OnShutdown func()
 }
 
 /* ---------- Server ---------- */
 
 type Server struct {
-	deps Deps
-	mux  *http.ServeMux
-	port int
+	deps       Deps
+	mux        *http.ServeMux
+	port       int
+	onShutdown func()
 }
 
 func New(deps Deps) *Server {
@@ -164,6 +170,9 @@ func New(deps Deps) *Server {
 // SetPort 记录实际监听端口（同源校验与 /api/config 元信息使用）。
 func (s *Server) SetPort(p int) { s.port = p }
 
+// SetOnShutdown 注入关闭回调（组合根在拿到 main 的 cancel 后调用）。
+func (s *Server) SetOnShutdown(fn func()) { s.onShutdown = fn }
+
 func (s *Server) Handler() http.Handler {
 	return sameOrigin(s.mux, s.port)
 }
@@ -174,6 +183,7 @@ func (s *Server) register() {
 	s.mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	s.mux.HandleFunc("PUT /api/config", s.handleConfigPut)
 	s.mux.HandleFunc("GET /api/update/latest", s.handleUpdateLatest)
+	s.mux.HandleFunc("POST /api/shutdown", s.handleShutdown)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 
 	/* 工作区文件：只接受受控子树内的相对路径（见 files.ResolveScoped）。 */
@@ -215,6 +225,31 @@ func (s *Server) register() {
 
 	/* 静态托管：SPA 回退到 index.html。 */
 	s.mux.HandleFunc("/", s.serveStatic)
+}
+
+/* handleShutdown 供本机原生壳退出前调用（POST /api/shutdown）：仅回环来源可触发，
+ * 异步执行回调以避开 http.Server.Shutdown 等待在途请求的死锁。 */
+func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
+	if !remoteIsLoopback(r.RemoteAddr) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if s.onShutdown == nil {
+		w.WriteHeader(http.StatusNotImplemented)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+	go s.onShutdown()
+}
+
+// remoteIsLoopback 判断 RemoteAddr 是否回环（127.0.0.0/8 或 ::1）。
+func remoteIsLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 /* serveLite 托管内嵌 lite 子树：/lite/ 与 /lite/index.html 均返回练字版单文件；

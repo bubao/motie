@@ -124,6 +124,10 @@ motie/
 - 内核按同目录壳查找：`motie-shell.exe`（WebView2 宿主，源码 `native_windows/motie-shell.cs`）/ `motie-shell`（WebKitGTK 宿主，源码 `native_linux/motie-shell.c`）；未随包分发时回退浏览器 `--app=<url>` 独立窗口（Edge / Chrome / Chromium），并跟踪子进程生命周期。
 - 两平台壳**源码已备、未经本机验证**（macOS 无法编译运行）；2026-11-27 已对照 gi-docgen stable / Microsoft Learn 复核并修正信号回调签名、UA 设置与 IPv6 回环判定，挂载契约、构建方式、复核记录与目标机验收清单见 `doc/native-shells.md`。
 - 关窗语义差异：mac 关窗隐藏常驻；Win/Linux 关窗退出壳进程（内核服务独立，不受影响）。
+- mac 退出收口（2026-11-30）：菜单「退出墨帖」/ Cmd+Q 前，原生壳向内核 `POST /api/shutdown`
+  （仅回环来源可触发），内核取消主 Context 走统一收尾（关 HTTP、关索引库）后退出；
+  请求失败或超时不阻断壳退出。修复前壳退而内核留守为孤儿进程，端口被占导致下次启动只能
+  走「已有实例」分支、Dock 常驻。
 - 打包：`make app-windows`（packager：GUI exe + 便携 zip + NSIS 可用时安装器）；`make app-linux`（packager：二进制 amd64/arm64，Linux 宿主另出 `.AppImage`，见 `scripts/build-appimage.sh`）；GoReleaser 通道：Win zip / Linux tar.gz / deb / rpm（含 `.desktop` + hicolor 图标）。
 
 ## 7. 领域服务（motie 特有）

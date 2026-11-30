@@ -161,6 +161,11 @@ func New(opts Options) (*App, error) {
 /* Ctx 作为 http.Server.BaseContext 的根；Close 后所有在途请求一并取消。 */
 func (a *App) Ctx() context.Context { return a.ctx }
 
+/* SetShutdownHandler 注入「本机壳退出前请求关闭」（POST /api/shutdown）的回调：
+ * main 传入自己的 cancel，让 serve.Run 走统一收尾（关服务、关索引库），
+ * 避免原生壳退出后 Go 内核变孤儿进程继续占用端口。 */
+func (a *App) SetShutdownHandler(fn func()) { a.Server.SetOnShutdown(fn) }
+
 /* Version 与启动日志、REST 元信息口径一致。 */
 func (a *App) Version() string { return a.opts.Version }
 
