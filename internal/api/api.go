@@ -156,6 +156,8 @@ type Server struct {
 	mux        *http.ServeMux
 	port       int
 	onShutdown func()
+	// cfgMu 串行化配置的读-改-写（handleConfigPut），避免并发 patch 相互覆盖。
+	cfgMu sync.Mutex
 }
 
 func New(deps Deps) *Server {

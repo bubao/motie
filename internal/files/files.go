@@ -235,7 +235,26 @@ func (s *Service) Write(f domain.WorkspaceFile) error {
 	if err := os.MkdirAll(filepath.Dir(clean), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(clean, []byte(f.Content), 0o600); err != nil {
+	/* 同目录 temp + rename 原子替换：直接 WriteFile 在并发写同一文件或被进程中断时
+	 * 可能留下半截内容（与 recents.json 的写法保持一致）。 */
+	tmp, err := os.CreateTemp(filepath.Dir(clean), ".motie-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.WriteString(f.Content); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, clean); err != nil {
 		return err
 	}
 	s.pushRecent(s.displayPath(clean))

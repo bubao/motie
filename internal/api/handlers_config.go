@@ -65,6 +65,10 @@ func mergeConfigPatch(cur domain.Config, patch map[string]json.RawMessage) (doma
  * 前端只同步偏好子集（见 web/src/core/config.js PREFS_KEYS，不含 DefaultPort/BindAddr），
  * 全量替换会把内核管理的字段重置回默认；语义与 MockTransport.put 的合并行为一致。 */
 func (s *Server) handleConfigPut(w http.ResponseWriter, r *http.Request) {
+	/* 读-改-写整体串行：并发两个 patch 都基于旧配置合并时，无锁会后者覆盖前者造成丢更新。 */
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+
 	cur, err := s.deps.Config.Get()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
