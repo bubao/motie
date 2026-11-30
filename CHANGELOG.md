@@ -30,8 +30,10 @@
 
 ### 维护
 
-- e2e 浏览器候选补 Linux runner 预装路径（`/usr/bin/google-chrome*`、`chromium*`）：
-  此前 CI 上整层浏览器 e2e（a11y / tab-order / real-backend / sw / detect / lite）都会静默跳过。
+- CI 与 release 的 test job 安装 google-chrome-stable，并给各 e2e 及产物冒烟补齐 Linux
+  浏览器候选路径（`/usr/bin/google-chrome*`、`chromium*`）：此前 ubuntu-latest 无浏览器，
+  整层浏览器 e2e（产物 DOM 冒烟 / a11y / tab-order / real-backend / sw / detect / lite）
+  在 CI 上一直静默跳过，测试闸形同虚设；现已全部真实执行。
 - release workflow 增加版本源硬闸（tag / VERSION / package.json / package-lock.json 必须同值），
   并在 macOS 产物校验中比对 `Info.plist` 版本，避免「先发后败」或错版发布。
 - 打包归档过滤 `.DS_Store` 等 Finder / Spotlight 噪声条目；Release 说明补 macOS 资产行与
