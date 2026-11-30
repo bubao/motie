@@ -484,10 +484,14 @@ func packageWindows(root, version string) error {
 		}
 		nsisCmd := exec.Command("makensis", nsisArgs...)
 		nsisCmd.Dir = root
+		// 接入输出：makensis 的具体报错（缺图标 / 语法 / 编码）必须进日志，
+		// 否则 CI 上只剩一行「编译失败」，无法定位。
+		nsisCmd.Stdout = os.Stdout
+		nsisCmd.Stderr = os.Stderr
 		if err := nsisCmd.Run(); err == nil {
 			ok("安装器: %s", setupExe)
 		} else {
-			warnf("NSIS 编译失败，已降级使用便携包分发")
+			warnf("NSIS 编译失败，已降级使用便携包分发（详见上方 makensis 输出）")
 		}
 	} else {
 		warnf("未检测到 makensis，已降级使用便携包分发")
