@@ -20,7 +20,14 @@ func TestCompareVersions(t *testing.T) {
 		{"0.0.1", "0.0.1", 0},
 		{"2.0.0", "10.0.0", -1}, // 数值比较而非字典序
 		{"1.0", "1.0.0", 0},
-		{"1.0.1-beta", "1.0.1", 0}, // 非数字后缀忽略
+		/* SemVer：预发布版本低于同名正式版（对齐 slidev） */
+		{"1.0.1-beta", "1.0.1", -1},
+		{"1.0.1", "1.0.1-beta", 1},
+		{"v0.2.0-alpha.1", "v0.2.0-alpha.2", -1},
+		{"v0.2.0-1", "v0.2.0-alpha", -1}, // 数字标识 < 字母数字标识
+		{"1.0.1+build.5", "1.0.1", 0},    // build metadata 不参与比较
+		{"dev", "v9.9.9", 0},             // 无法解析保守视为相等
+		{"v0.1.0", "nightly", 0},
 	}
 	for _, c := range cases {
 		if got := compareVersions(c.a, c.b); got != c.want {
@@ -66,6 +73,36 @@ func TestUpdaterLatest(t *testing.T) {
 	}
 	if got := calls.Load(); got != 1 {
 		t.Errorf("calls = %d, want 1 (cache miss only)", got)
+	}
+}
+
+// TestUpdaterLatestNegativeCache 验证失败结果按短 TTL 负缓存复用同一错误，
+// 不反复请求 GitHub（对齐 slidev §11）。
+func TestUpdaterLatestNegativeCache(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	u := NewUpdater("bubao/motie", "0.0.1")
+	u.apiBase = srv.URL
+	u.client = srv.Client()
+
+	first, err1 := u.Latest(context.Background())
+	if err1 == nil {
+		t.Fatal("首次失败应返回 error")
+	}
+	second, err2 := u.Latest(context.Background())
+	if err2 == nil || err2.Error() != err1.Error() {
+		t.Fatalf("负缓存应复用同一错误：%v vs %v", err1, err2)
+	}
+	if second.Current != first.Current {
+		t.Errorf("负缓存 info 应一致：%+v vs %+v", first, second)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("calls = %d，want 1（负缓存命中不应再请求）", got)
 	}
 }
 

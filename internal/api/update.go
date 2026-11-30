@@ -29,7 +29,13 @@ type UpdateInfo struct {
 	Newer       bool   `json:"newer"`
 }
 
-const updateCacheTTL = 10 * time.Minute
+const (
+	updateCacheTTL = 10 * time.Minute
+	/* updateErrorCacheTTL 为失败结果的负缓存时长（对齐 slidev）：
+	 * 网络抖动 / GitHub 限流时避免每次启动或刷新都重打 API；
+	 * 远短于成功缓存，恢复后很快自动重试。 */
+	updateErrorCacheTTL = 5 * time.Minute
+)
 
 // Updater 带内存短缓存，避免用户反复点击时打爆 GitHub 接口。
 type Updater struct {
@@ -41,6 +47,14 @@ type Updater struct {
 	mu       sync.Mutex
 	cached   *UpdateInfo
 	cachedAt time.Time
+	/* errCache 记录最近一次失败（含错误对象），TTL 内直接复用同一错误 */
+	errCache   *cachedFailure
+	errCacheAt time.Time
+}
+
+type cachedFailure struct {
+	info UpdateInfo
+	err  error
 }
 
 func NewUpdater(repo, current string) *Updater {
@@ -48,11 +62,14 @@ func NewUpdater(repo, current string) *Updater {
 		repo:    repo,
 		current: current,
 		apiBase: "https://api.github.com",
-		client:  &http.Client{Timeout: 8 * time.Second},
+		/* 零值 Transport = http.DefaultTransport，已启用 ProxyFromEnvironment：
+		 * 检查更新随环境变量 HTTPS_PROXY / HTTP_PROXY 走代理（无应用内代理项）。 */
+		client: &http.Client{Timeout: 8 * time.Second},
 	}
 }
 
-// Latest 返回最新版本信息；10 分钟内的重复调用走缓存。
+// Latest 返回最新版本信息；10 分钟内的重复调用走成功缓存，
+// 失败结果另有 updateErrorCacheTTL 负缓存（复用同一错误对象）。
 func (u *Updater) Latest(ctx context.Context) (UpdateInfo, error) {
 	u.mu.Lock()
 	if u.cached != nil && time.Since(u.cachedAt) < updateCacheTTL {
@@ -60,23 +77,28 @@ func (u *Updater) Latest(ctx context.Context) (UpdateInfo, error) {
 		u.mu.Unlock()
 		return info, nil
 	}
+	if u.errCache != nil && time.Since(u.errCacheAt) < updateErrorCacheTTL {
+		f := *u.errCache
+		u.mu.Unlock()
+		return f.info, f.err
+	}
 	u.mu.Unlock()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		u.apiBase+"/repos/"+u.repo+"/releases/latest", nil)
 	if err != nil {
-		return UpdateInfo{}, fmt.Errorf("查询更新失败: %w", err)
+		return u.cacheFailure(UpdateInfo{Current: u.current}, fmt.Errorf("查询更新失败: %w", err))
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "motie-desktop")
 
 	resp, err := u.client.Do(req)
 	if err != nil {
-		return UpdateInfo{}, fmt.Errorf("查询更新失败: %w", err)
+		return u.cacheFailure(UpdateInfo{Current: u.current}, fmt.Errorf("查询更新失败: %w", err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		/* 仓库还没有任何 Release：视为「尚未发布」，不是错误 */
+		/* 仓库还没有任何 Release：视为「尚未发布」，不是错误（不进负缓存） */
 		info := UpdateInfo{Current: u.current}
 		u.mu.Lock()
 		u.cached = &info
@@ -85,7 +107,8 @@ func (u *Updater) Latest(ctx context.Context) (UpdateInfo, error) {
 		return info, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return UpdateInfo{}, fmt.Errorf("查询更新失败: GitHub 返回 %s", resp.Status)
+		return u.cacheFailure(UpdateInfo{Current: u.current},
+			fmt.Errorf("查询更新失败: GitHub 返回 %s", resp.Status))
 	}
 
 	var payload struct {
@@ -94,7 +117,7 @@ func (u *Updater) Latest(ctx context.Context) (UpdateInfo, error) {
 		PublishedAt string `json:"published_at"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return UpdateInfo{}, fmt.Errorf("解析更新信息失败: %w", err)
+		return u.cacheFailure(UpdateInfo{Current: u.current}, fmt.Errorf("解析更新信息失败: %w", err))
 	}
 
 	latest := strings.TrimPrefix(strings.TrimSpace(payload.TagName), "v")
@@ -114,48 +137,122 @@ func (u *Updater) Latest(ctx context.Context) (UpdateInfo, error) {
 }
 
 /*
-compareVersions 按点分数字段比较两个版本号（允许 v 前缀与非数字后缀）。
+	 compareVersions 按 SemVer 规则比较（移植自 slidev，对齐 §12 updater 语义）：
 
-	返回 -1 / 0 / 1。无法解析的字段按 0 计。
+		v 前缀可选；缺失段按 0 计；预发布版本低于同名正式版（1.2.3-beta < 1.2.3）；
+		预发布标识符按数字 / 字母序比较（数字 < 字母）；build metadata（+xxx）不参与；
+		任一侧无法解析时保守返回 0（视为相等 → Newer=false）。
 */
 func compareVersions(a, b string) int {
-	pa := strings.Split(strings.TrimPrefix(strings.TrimSpace(a), "v"), ".")
-	pb := strings.Split(strings.TrimPrefix(strings.TrimSpace(b), "v"), ".")
-	n := len(pa)
-	if len(pb) > n {
-		n = len(pb)
+	sa, oka := parseSemver(a)
+	sb, okb := parseSemver(b)
+	if !oka || !okb {
+		return 0
 	}
-	for i := 0; i < n; i++ {
-		na, nb := leadingNumber(segmentAt(pa, i)), leadingNumber(segmentAt(pb, i))
-		if na != nb {
-			if na < nb {
-				return -1
-			}
-			return 1
+	return compareSemver(sa, sb)
+}
+
+type semver struct {
+	major, minor, patch int
+	pre                 string
+}
+
+func parseSemver(raw string) (semver, bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "v")
+	s = strings.TrimPrefix(s, "V")
+	if s == "" {
+		return semver{}, false
+	}
+	// build metadata（+xxx）不参与优先级
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		s = s[:i]
+	}
+	var pre string
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		pre = s[i+1:]
+		s = s[:i]
+	}
+	if s == "" {
+		return semver{}, false
+	}
+	parts := strings.Split(s, ".")
+	var nums [3]int
+	for i, part := range parts {
+		if i >= len(nums) {
+			break
 		}
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return semver{}, false
+		}
+		nums[i] = n
+	}
+	return semver{major: nums[0], minor: nums[1], patch: nums[2], pre: pre}, true
+}
+
+func compareSemver(a, b semver) int {
+	if a.major != b.major {
+		return cmpInt(a.major, b.major)
+	}
+	if a.minor != b.minor {
+		return cmpInt(a.minor, b.minor)
+	}
+	if a.patch != b.patch {
+		return cmpInt(a.patch, b.patch)
+	}
+	if a.pre == b.pre {
+		return 0
+	}
+	if a.pre == "" {
+		return 1 // 正式版 > 同名预发布版
+	}
+	if b.pre == "" {
+		return -1
+	}
+	return comparePrerelease(a.pre, b.pre)
+}
+
+func comparePrerelease(a, b string) int {
+	as := strings.Split(a, ".")
+	bs := strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		if c := compareIdentifier(as[i], bs[i]); c != 0 {
+			return c
+		}
+	}
+	return cmpInt(len(as), len(bs))
+}
+
+func compareIdentifier(a, b string) int {
+	an, aerr := strconv.Atoi(a)
+	bn, berr := strconv.Atoi(b)
+	switch {
+	case aerr == nil && berr == nil:
+		return cmpInt(an, bn)
+	case aerr == nil:
+		return -1 // 数字标识符优先级低于字母数字标识符
+	case berr == nil:
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
 	}
 	return 0
 }
 
-func segmentAt(parts []string, i int) string {
-	if i < len(parts) {
-		return parts[i]
-	}
-	return ""
-}
-
-/* leadingNumber 取字符串前导数字（"1-beta" → 1，"" → 0）。 */
-func leadingNumber(s string) int {
-	end := 0
-	for end < len(s) && s[end] >= '0' && s[end] <= '9' {
-		end++
-	}
-	if end == 0 {
-		return 0
-	}
-	n, err := strconv.Atoi(s[:end])
-	if err != nil {
-		return 0
-	}
-	return n
+/* cacheFailure 写入失败负缓存并返回 (info, err)。 */
+func (u *Updater) cacheFailure(info UpdateInfo, err error) (UpdateInfo, error) {
+	u.mu.Lock()
+	u.errCache = &cachedFailure{info: info, err: err}
+	u.errCacheAt = time.Now()
+	u.mu.Unlock()
+	return info, err
 }

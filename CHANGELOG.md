@@ -13,6 +13,11 @@
 
 ## [Unreleased]
 
+### 维护
+
+- 更新检查对齐 slidev：失败结果加 5min 负缓存（不再网络抖动时反复请求）、版本比较改为
+  SemVer（含预发布语义 `x.y.z-beta < x.y.z`），并注明检查请求随环境变量代理（HTTPS_PROXY）。
+
 ### 修复
 
 - 退出收口：macOS 原生壳「退出墨帖」前先通知 Go 内核（`POST /api/shutdown`，仅回环来源），

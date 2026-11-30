@@ -249,6 +249,10 @@ motie/
 - **PDF 中文体积**：页面为位图（JPEG 0.92、1.5× 分辨率），不含字体子集化；文件名已由 `internal/pdf.SafeFilename` 处理（非法字符替换 `_`、拒绝 `.` / `..` / 空名、缺扩展名补 `.pdf`、basename 化防穿越，含单测与路径穿越用例）。
 - **字体授权**：扫描系统字体仅展示名称，不复制文件；用户导入字体需提示授权。
 - **MCP**：不引入；若将来需要 AI 联动，优先 CLI / URL scheme。
+- **updater 实现口径（2026-11-30，对齐 slidev）**：成功缓存 10min；失败结果另有 5min **负缓存**
+  （网络抖动 / GitHub 限流时不反复请求）；版本比较按 SemVer（含预发布语义：`x.y.z-beta < x.y.z`，
+  无法解析保守视为相等）；HTTP 沿用 `http.DefaultTransport`，即尊重环境变量代理（`HTTPS_PROXY` /
+  `HTTP_PROXY`）。未设置应用内代理项（与其余下载通道一致）。
 - **自动更新是否引入下载**：✅ **已评估（2026-11-27）——维持只检查 + 提示下载地址**。依据：macOS 自动更新事实标准 Sparkle 官方文档要求 HTTPS appcast（ATS）、Developer ID 代码签名与公证、EdDSA(ed25519) 签名发布归档，且签名私钥必须离线保管（sparkle-project.org「Basic Setup」§3）；本项目分发形态为 GitHub Releases 便携包（Windows zip、Linux tar.gz / deb / rpm、macOS `make app-macos` 的 zip / dmg），无 appcast 与更新服务器，面向少量用户手动取包的成本可接受；Windows / Linux 亦无可信等价通道。若将来确需自动更新，最小路径 = macOS 接 Sparkle 2（EdDSA + Developer ID + 公证 + appcast），Win/Linux 仍只提示；不自研运行期下载 / 替换（避免替换正在运行的进程与无签名校验的中间人风险）。
 
 ## 13. 实现要点清单
