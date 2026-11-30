@@ -474,7 +474,6 @@ func packageWindows(root, version string) error {
 			"-DVERSION=" + version,
 			"-DEXE_SRC=" + exePath,
 			"-DOUT_FILE=" + setupExe,
-			"scripts/installer.nsi",
 		}
 		// 安装器 / 卸载器图标复用 PE 资源同源的品牌 .ico（缺失时 NSIS 用默认图标）。
 		if ico, err := filepath.Abs(filepath.Join(root, "build", "app.ico")); err == nil {
@@ -482,6 +481,9 @@ func packageWindows(root, version string) error {
 				nsisArgs = append(nsisArgs, "-DICO="+ico)
 			}
 		}
+		// -D 开关必须放在脚本文件之前：放在其后时 makensis 不生效（实测退回 !ifndef 默认值，
+		// 导致「Error while loading icon ... can't open file」并中止编译）。
+		nsisArgs = append(nsisArgs, "scripts/installer.nsi")
 		nsisCmd := exec.Command("makensis", nsisArgs...)
 		nsisCmd.Dir = root
 		// 接入输出：makensis 的具体报错（缺图标 / 语法 / 编码）必须进日志，
