@@ -45,3 +45,16 @@ assert.ok(zoomZ < scrimZ, `缩放条层级(${zoomZ})应低于遮罩(${scrimZ})�
 
 console.log(`  遮罩 ${scrimZ} / rail ${railZ} / 顶栏 ${topbarZ} / 缩放条 ${zoomZ}`);
 console.log('窄屏布局不变量通过（层级关系 + 断点一致）');
+
+/* WebKit（macOS 壳）专属回归：示例卡片是 <button> + column flex，其 UA 样式会让子项
+ * 按内容定宽/居中而非拉伸到卡片宽度；缺少 align-items:stretch 与 min-width:0 时，
+ * 长预览文字会撑出卡片与面板（Chrome 下恰好不触发，只有 app 端可见）。 */
+const sampleMain = blockOf(css, '.rp-sample-main {');
+assert.ok(/align-items:\s*stretch/.test(sampleMain), '.rp-sample-main 必须显式 align-items: stretch（WebKit button UA 默认不拉伸子项）');
+
+for (const sel of ['.rp-sample-name {', '.rp-sample-text {']) {
+	const b = blockOf(css, sel);
+	assert.ok(/min-width:\s*0/.test(b), `${sel} 必须显式 min-width: 0，否则 WebKit 按 min-content 撑开盒子`);
+}
+
+console.log('示例卡片 WebKit 收缩规则通过（align-items + min-width）');

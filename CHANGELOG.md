@@ -15,6 +15,10 @@
 
 ### 修复
 
+- macOS 壳（WKWebView）下「内容」页示例卡片的长预览文字会撑出卡片与面板、溢出到窗口：
+  示例卡是 `<button>` + column flex，WebKit 的按钮 UA 样式让子项按内容定宽而非拉伸到卡片宽度
+  （Chrome 恰好不触发，故只在 app 端可见）。补 `align-items: stretch` 与 `min-width: 0`
+  并加回归断言（responsive.test.mjs）。
 - 修复 Windows 安装器自 v0.0.3 起一直编译失败、只降级为便携包分发的问题：
   makensis 的 `-D` 开关必须位于脚本文件之前、`File` / `OutFile` 需绝对路径（相对路径基准
   不是打包进程 CWD），且 makensis 输出此前被吞掉无法定位；现已实测在 Ubuntu 下产出
