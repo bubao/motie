@@ -47,6 +47,24 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # 版本源一致硬闸：tag / VERSION / package.json / package-lock.json 必须同值。
+      # goreleaser 按 tag 取版本、二进制按 VERSION 文件注入、前端按 package.json，
+      # 三者漂移会让发布「先发后败」或产出错版；此处失败即阻断后续打包。
+      - name: Assert version sources agree (tag / VERSION / package.json)
+        run: |
+          set -euo pipefail
+          tag_v="${TAG_NAME#v}"
+          file_v="$(cat VERSION)"
+          pkg_v="$(node -p "require('./package.json').version")"
+          lock_v="$(node -p "require('./package-lock.json').version")"
+          echo "[gate] tag=${tag_v} VERSION=${file_v} package.json=${pkg_v} package-lock.json=${lock_v}"
+          ok=1
+          [ "$tag_v" = "$file_v" ] || { echo "[ERROR] tag ${TAG_NAME} ≠ VERSION ${file_v}"; ok=0; }
+          [ "$file_v" = "$pkg_v" ]   || { echo "[ERROR] VERSION ${file_v} ≠ package.json ${pkg_v}"; ok=0; }
+          [ "$file_v" = "$lock_v" ]  || { echo "[ERROR] VERSION ${file_v} ≠ package-lock.json ${lock_v}"; ok=0; }
+          [ "$ok" = "1" ] || exit 1
+          echo "[gate] 版本源一致：${file_v}"
+
       - name: Check Go formatting (gofmt)
         run: |
           unformatted=$(gofmt -l .)
@@ -327,12 +345,16 @@ jobs:
             unzip -q "${ZIP}" -d "${TMP}"
             APP="${TMP}/Motie.app"
             test -s "${APP}/Contents/MacOS/motie" || { echo "[ERROR] $(basename "${ZIP}") 缺失后端二进制"; exit 1; }
+            # 版本一致性：Info.plist 必须等于发布 VERSION（避免 VERSION 文件漂移被误报为「产物缺失」）
+            plist_v="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${APP}/Contents/Info.plist" 2>/dev/null || true)"
+            [ "${plist_v}" = "${VERSION}" ] || { echo "[ERROR] $(basename "${ZIP}") 的 CFBundleShortVersionString=${plist_v:-<缺失>} ≠ VERSION ${VERSION}"; exit 1; }
             codesign --verify --deep --strict "${APP}" || { echo "[ERROR] $(basename "${ZIP}") codesign 校验失败"; exit 1; }
             echo "[macos-app] 校验通过: $(basename "${ZIP}")"
             rm -rf "${TMP}"
           done
-          # zip 是 macOS 分发的底线产物，全部缺席即视为打包失败（不再静默跳过）
-          [ "${zip_count}" -gt 0 ] || { echo "[ERROR] 未找到任何 Motie-${VERSION}-macOS-*.zip"; exit 1; }
+          # zip 是 macOS 分发的底线产物，全部缺席即视为打包失败（不再静默跳过）；
+          # 提示里带上 VERSION 源，便于区分「产物缺失」与「版本源漂移」
+          [ "${zip_count}" -gt 0 ] || { echo "[ERROR] 未找到任何 Motie-${VERSION}-macOS-*.zip（请核对 tag / VERSION / package.json 是否一致）"; exit 1; }
           cd dist-desktop
           rm -f checksums-macos.txt
           # DMG 在非交互会话可能整体缺席（packager 已降级为仅 zip 可用）：

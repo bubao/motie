@@ -557,6 +557,24 @@ func goBuild(root, goos, goarch, outPath, ldflags string) error {
 	return cmd.Run()
 }
 
+/* isPackNoise 判断归档路径是否为 macOS Finder / Spotlight 生成的噪声条目
+ * （tools/build.js 对 dist 侧早已跳过 .DS_Store，这里对齐到打包产物）。 */
+func isPackNoise(rel string) bool {
+	for _, seg := range strings.Split(filepath.ToSlash(rel), "/") {
+		switch {
+		case seg == ".DS_Store",
+			strings.HasPrefix(seg, "._"), // AppleDouble 伴随文件
+			seg == "__MACOSX",            // 其他工具产出的解压残留目录
+			seg == ".Spotlight-V100",
+			seg == ".Trashes",
+			seg == ".fseventsd",
+			seg == ".TemporaryItems":
+			return true
+		}
+	}
+	return false
+}
+
 // zipDirectory 把 srcDir 整体归档为 destZip，条目以 rootPrefix 开头。
 // 保留 Unix 权限位；符号链接以链接目标字符串写入（Store），解压后仍为符号链接。
 func zipDirectory(srcDir, destZip, rootPrefix string) error {
@@ -574,6 +592,11 @@ func zipDirectory(srcDir, destZip, rootPrefix string) error {
 			return err
 		}
 		if rel == "." {
+			return nil
+		}
+		/* 跳过 Finder / Spotlight 噪声：本机打开过 .app 再打包会把 .DS_Store 等
+		 * 封进（已签名的）产物；tools/build.js 对 dist 侧早有此约定，这里对齐。 */
+		if isPackNoise(rel) {
 			return nil
 		}
 		zipPath := filepath.ToSlash(filepath.Join(rootPrefix, rel))

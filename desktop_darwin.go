@@ -41,7 +41,8 @@ func openWindowPlatform(parent context.Context, url string) (*windowProc, error)
 				if err := cmd.Start(); err != nil {
 					break
 				}
-				_ = cmd.Process.Release()
+				/* 不 Release：交给 goroutine Wait 回收，避免壳退出后留下僵尸子进程 */
+				go func() { _ = cmd.Wait() }()
 				return nil, nil
 			}
 		}

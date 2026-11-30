@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -106,6 +107,34 @@ func TestUserFontAddListFileRemove(t *testing.T) {
 	if errB != nil || len(listB) != 1 || listB[0].ID != e2.ID {
 		t.Fatalf("重建实例后 ListUser = %+v, %v", listB, errB)
 	}
+}
+
+/* 冷启动并发 ListUser 必须无数据竞争：原实现在读锁下回写 s.index，
+ * -race 可稳定复现；修复为 double-check 后此用例作为回归防线。 */
+func TestListUserConcurrentColdLoad(t *testing.T) {
+	base := t.TempDir()
+	idx := filepath.Join(base, "index.json")
+	if err := os.WriteFile(idx, []byte(`[{"id":"a","name":"Alpha","source":"user"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(base, idx, nil)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			list, err := svc.ListUser()
+			if err != nil {
+				t.Errorf("ListUser: %v", err)
+				return
+			}
+			if len(list) != 1 || list[0].Name != "Alpha" {
+				t.Errorf("ListUser = %+v，want 单条 Alpha", list)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestAddRejectsBadExtAndOversize(t *testing.T) {

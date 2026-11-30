@@ -401,6 +401,9 @@ func sameOrigin(next http.Handler, port int) http.Handler {
 	})
 }
 
+/* originAllowed 校验 Origin.Host 属于本机回环集合：窗口 URL 由监听地址生成
+ * （serve.go 允许 127.0.0.1 / ::1 / localhost），写死 v4 会把 ::1 与 localhost
+ * 下的所有 POST/PUT/DELETE 误判为跨域 403。 */
 func originAllowed(origin string, port int) bool {
 	if origin == "" {
 		return true
@@ -409,8 +412,13 @@ func originAllowed(origin string, port int) bool {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return false
 	}
-	want := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	return u.Host == want
+	switch u.Host {
+	case net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+		net.JoinHostPort("::1", strconv.Itoa(port)),
+		net.JoinHostPort("localhost", strconv.Itoa(port)):
+		return true
+	}
+	return false
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -105,7 +105,7 @@ func run() error {
 			fmt.Fprintln(os.Stderr, "motie: 打开窗口失败：", werr, "（可手动访问 "+url+"）")
 			return
 		}
-		watchExit(proc, cancel)
+		watchExit(ctx, proc, cancel)
 	})
 	if errors.Is(err, ErrAlreadyRunning) {
 		/* 已有实例：为其打开新窗口后退出（服务由既有实例继续提供）。
@@ -128,8 +128,9 @@ func run() error {
 	return err
 }
 
-/* watchExit 窗口关闭即取消主 Context，让服务随之收尾，避免孤儿进程。 */
-func watchExit(proc *windowProc, cancel context.CancelFunc) {
+/* watchExit 窗口关闭即取消主 Context，让服务随之收尾，避免孤儿进程。
+ * select 同时监听 ctx：主流程已收尾时 goroutine 立即释放（不再阻塞到子进程退出）。 */
+func watchExit(ctx context.Context, proc *windowProc, cancel context.CancelFunc) {
 	if proc == nil {
 		return
 	}
@@ -137,6 +138,7 @@ func watchExit(proc *windowProc, cancel context.CancelFunc) {
 		select {
 		case <-proc.Done():
 			cancel()
+		case <-ctx.Done():
 		}
 	}()
 }

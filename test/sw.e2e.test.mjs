@@ -47,7 +47,12 @@ function check(name, cond, detail) {
 var CHROME_CANDIDATES = [
 	'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 	'/Applications/Chromium.app/Contents/MacOS/Chromium',
-	'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+	'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+	/* Linux runner 预装路径（ubuntu-latest）；否则 CI 整层浏览器 e2e 会静默跳过 */
+	'/usr/bin/google-chrome',
+	'/usr/bin/google-chrome-stable',
+	'/usr/bin/chromium',
+	'/usr/bin/chromium-browser'
 ];
 function findChrome() {
 	return CHROME_CANDIDATES.find(function (p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } }) || null;

@@ -81,7 +81,12 @@ function dump(port) {
 	var chrome = [
 		'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 		'/Applications/Chromium.app/Contents/MacOS/Chromium',
-		'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+		'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+		/* Linux runner 预装路径（ubuntu-latest）；否则 CI 整层浏览器 e2e 会静默跳过 */
+		'/usr/bin/google-chrome',
+		'/usr/bin/google-chrome-stable',
+		'/usr/bin/chromium',
+		'/usr/bin/chromium-browser'
 	].find(function (p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
 	if (!chrome) return Promise.resolve(null);
 	return new Promise(function (resolve) {
@@ -111,7 +116,12 @@ check('dist/lite/index.html 含字体列表面板锚点', fs.readFileSync(DIST_L
 var chromeFound = [
 	'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 	'/Applications/Chromium.app/Contents/MacOS/Chromium',
-	'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+	'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+	/* Linux runner 预装路径（ubuntu-latest）；否则 CI 整层浏览器 e2e 会静默跳过 */
+	'/usr/bin/google-chrome',
+	'/usr/bin/google-chrome-stable',
+	'/usr/bin/chromium',
+	'/usr/bin/chromium-browser'
 ].some(function (p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
 
 if (!chromeFound) {

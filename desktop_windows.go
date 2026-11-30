@@ -25,7 +25,8 @@ func openWindowPlatform(parent context.Context, url string) (*windowProc, error)
 			if err := cmd.Start(); err != nil {
 				return nil, fmt.Errorf("拉起原生窗口失败：%w", err)
 			}
-			_ = cmd.Process.Release()
+			/* 不 Release：交给 goroutine Wait 回收，避免壳退出后句柄滞留 */
+			go func() { _ = cmd.Wait() }()
 			return nil, nil
 		}
 	}
@@ -33,7 +34,10 @@ func openWindowPlatform(parent context.Context, url string) (*windowProc, error)
 	browser := chromiumPath()
 	if browser == "" {
 		fmt.Println("motie: 未发现 motie-shell.exe 或 Chromium 系浏览器，回退系统默认浏览器打开")
-		_ = exec.Command("cmd", "/c", "start", url).Start()
+		o := exec.Command("cmd", "/c", "start", url)
+		if err := o.Start(); err == nil {
+			go func() { _ = o.Wait() }() // 回收短命 opener，避免僵尸
+		}
 		return nil, nil
 	}
 	fmt.Println("motie: 未发现原生壳，回退 " + filepath.Base(browser) + " 应用窗口打开")

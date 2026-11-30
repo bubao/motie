@@ -65,13 +65,22 @@ func (s *Service) ListSystem() []domain.FontEntry {
 /* ---------- 用户字体 ---------- */
 
 // ListUser 读取索引；文件缺失或损坏时返回空列表（不阻断启动）。
+//
+// 并发语义：读缓存持读锁，未命中（仅冷启动窗口期）需持**写**锁加载——
+// 原实现在读锁下回写 s.index，属数据竞争（-race 可复现），已修正为 double-check。
 func (s *Service) ListUser() ([]domain.FontEntry, error) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	if s.index != nil {
-		out := make([]domain.FontEntry, len(s.index))
-		copy(out, s.index)
+		out := cloneEntries(s.index)
+		s.mu.RUnlock()
 		return out, nil
+	}
+	s.mu.RUnlock()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.index != nil { // 并发调用中已被先行者加载
+		return cloneEntries(s.index), nil
 	}
 	data, err := os.ReadFile(s.indexPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -87,9 +96,19 @@ func (s *Service) ListUser() ([]domain.FontEntry, error) {
 		}
 	}
 	s.index = list
-	out := make([]domain.FontEntry, len(list))
-	copy(out, list)
-	return out, nil
+	return cloneEntries(list), nil
+}
+
+/* cloneEntries 复制条目及其 Tags 切片，避免调用方与内部索引共享底层数组。 */
+func cloneEntries(in []domain.FontEntry) []domain.FontEntry {
+	out := make([]domain.FontEntry, len(in))
+	for i, e := range in {
+		if e.Tags != nil {
+			e.Tags = append([]string(nil), e.Tags...)
+		}
+		out[i] = e
+	}
+	return out
 }
 
 func (s *Service) saveLocked() error {
@@ -162,6 +181,9 @@ func (s *Service) Add(name, ext string, data []byte) (domain.FontEntry, error) {
 	s.index = append(s.index, entry)
 	if err := s.saveLocked(); err != nil {
 		_ = os.Remove(filepath.Join(s.baseDir, id+ext)) // 回滚文件
+		if n := len(s.index); n > 0 && s.index[n-1].ID == id {
+			s.index = s.index[:n-1] // 同步回滚内存索引，避免残留指向已删文件的幽灵条目
+		}
 		return domain.FontEntry{}, err
 	}
 	return entry, nil

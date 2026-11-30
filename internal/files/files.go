@@ -105,6 +105,8 @@ func (s FileRecentStore) Load() ([]string, error) {
 	return list, nil
 }
 
+/* Save 原子写（temp + rename）：原 O_TRUNC 直写在进程被杀时会留下半截 JSON，
+ * 下次启动 NewScoped→Load 解析失败会直接阻断应用启动；rename 在同卷内是原子的。 */
 func (s FileRecentStore) Save(list []string) error {
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 		return err
@@ -113,7 +115,27 @@ func (s FileRecentStore) Save(list []string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.Path, data, 0o600)
+	tmp, err := os.CreateTemp(filepath.Dir(s.Path), ".recents-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp recents: %w", err)
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("chmod temp recents: %w", err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write temp recents: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temp recents: %w", err)
+	}
+	if err := os.Rename(tmpName, s.Path); err != nil {
+		return fmt.Errorf("rename recents: %w", err)
+	}
+	return nil
 }
 
 type Service struct {

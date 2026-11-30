@@ -13,17 +13,31 @@
 
 ## [Unreleased]
 
-### 维护
-
-- 更新检查对齐 slidev：失败结果加 5min 负缓存（不再网络抖动时反复请求）、版本比较改为
-  SemVer（含预发布语义 `x.y.z-beta < x.y.z`），并注明检查请求随环境变量代理（HTTPS_PROXY）。
-
 ### 修复
 
+- 字体索引冷启动并发加载改为 double-check 写锁：原实现持读锁回写 `s.index`，属数据竞争
+  （-race 可稳定复现，切片头撕裂严重时可致 runtime fatal）；同时返回值改为深拷贝。
+- 字体新增保存失败时同步回滚内存索引，不再残留指向已删文件的幽灵条目。
+- 最近文件列表 `recents.json` 改原子写（temp + rename）：原 O_TRUNC 直写在进程被杀时可能
+  留下半截 JSON，导致下次启动解析失败而无法打开应用。
+- 本机 Origin 校验放行 `::1` / `localhost`：监听地址为 IPv6 回环或 localhost 时，页面所有
+  写请求会被误判跨域 403（原实现写死 127.0.0.1）。
+- 三平台窗口壳与浏览器 opener 子进程补 `Wait` 回收，避免僵尸进程 / 句柄滞留；
+  watchExit 的 goroutine 改为随主 Context 一并释放。
 - 退出收口：macOS 原生壳「退出墨帖」前先通知 Go 内核（`POST /api/shutdown`，仅回环来源），
   由内核走统一收尾后退出。此前壳退而内核留守，端口被孤儿进程占用——下次启动只会
   走「已有实例」分支，Dock 图标也一直常驻。请求失败或超时不阻断退出。
 
+### 维护
+
+- e2e 浏览器候选补 Linux runner 预装路径（`/usr/bin/google-chrome*`、`chromium*`）：
+  此前 CI 上整层浏览器 e2e（a11y / tab-order / real-backend / sw / detect / lite）都会静默跳过。
+- release workflow 增加版本源硬闸（tag / VERSION / package.json / package-lock.json 必须同值），
+  并在 macOS 产物校验中比对 `Info.plist` 版本，避免「先发后败」或错版发布。
+- 打包归档过滤 `.DS_Store` 等 Finder / Spotlight 噪声条目；Release 说明补 macOS 资产行与
+  校验和清单说明。
+- 更新检查对齐 slidev：失败结果加 5min 负缓存（不再网络抖动时反复请求）、版本比较改为
+  SemVer（含预发布语义 `x.y.z-beta < x.y.z`），并注明检查请求随环境变量代理（HTTPS_PROXY）。
 ---
 
 ## [v0.0.3] - 2026-11-30
