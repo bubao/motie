@@ -13,6 +13,10 @@
 
 ## [Unreleased]
 
+## [v0.0.4] - 2026-11-30
+
+[对比 v0.0.3...v0.0.4]: https://github.com/bubao/motie/compare/v0.0.3...v0.0.4
+
 ### 修复
 
 - 字体索引冷启动并发加载改为 double-check 写锁：原实现持读锁回写 `s.index`，属数据竞争
