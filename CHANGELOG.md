@@ -13,6 +13,13 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 修复 Windows 安装器自 v0.0.3 起一直编译失败、只降级为便携包分发的问题：
+  makensis 的 `-D` 开关必须位于脚本文件之前、`File` / `OutFile` 需绝对路径（相对路径基准
+  不是打包进程 CWD），且 makensis 输出此前被吞掉无法定位；现已实测在 Ubuntu 下产出
+  `motie-<版本>-windows-amd64-setup.exe`。
+
 ## [v0.0.4] - 2026-11-30
 
 ### 修复
