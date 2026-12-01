@@ -1298,6 +1298,23 @@ select.rp-input:hover:not(:focus) {
 	color: var(--ink-soft);
 }
 
+/* 更新说明（Release notes）：等宽字体、保留换行、限高滚动，长文不撑破面板 */
+.rp-update-notes {
+	width: 100%;
+	max-height: 128px;
+	overflow: auto;
+	margin: 6px 0 0;
+	padding: 8px 10px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: var(--fs-sm);
+	line-height: 1.5;
+	color: var(--ink-soft);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
 .rp-hint-link {
 	margin-left: 6px;
 	color: var(--cinnabar);

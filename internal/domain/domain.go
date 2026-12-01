@@ -138,6 +138,12 @@ const MaxConfigPatchSize = 1 * 1024 * 1024
 
 /* ---------- PDF / 打印（PDF 由 Go 组装页面图像生成；打印仍由前端面板承接） ---------- */
 
+/*
+PrintRequest 已废弃（deprecated）：打印由前端 web/src/usePrint.js 直接承接
+（window.print / 原生壳 webkit 消息桥），不走 REST；PDF 导出走 multipart
+POST /api/pdf/build。保留该结构仅为兼容历史引用，typegen 不再输出
+（见 cmd/typegen 的 typeOrder）；新代码请勿使用。
+*/
 type PrintRequest struct {
 	HTML string `json:"html"`
 }

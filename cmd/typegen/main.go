@@ -1,10 +1,15 @@
-// Command typegen 用 go/ast 解析 internal/domain 的 DTO 与事件常量，
+// Command typegen 用 go/ast 解析 Go 包的 DTO 与事件常量，
 // 生成 web/src/generated/types.ts（前后端共享契约）与 samples.json。
+//
+// 源码目录可重复（-src），默认 internal/domain + internal/api：领域契约与
+// api 层 JSON DTO 合并到同一份产物。只有列入 typeOrder 的结构会输出，
+// 包内其它类型（Server / Deps / Updater 等内部实现）不参与。
 //
 // 用法：
 //
-//	go run ./cmd/typegen           # 写入 generated 文件
-//	go run ./cmd/typegen -check    # 只读校验漂移（CI / 验收用）
+//	go run ./cmd/typegen                       # 写入 generated 文件
+//	go run ./cmd/typegen -check                # 只读校验漂移（CI / 验收用）
+//	go run ./cmd/typegen -src internal/domain -src internal/api
 package main
 
 import (
@@ -26,8 +31,32 @@ import (
 var (
 	checkOnly = flag.Bool("check", false, "只读校验已生成文件是否漂移")
 	outDir    = flag.String("out", defaultOutDir(), "生成目录（web/src/generated）")
-	domainSrc = flag.String("src", "internal/domain", "domain 包源码目录")
 )
+
+// srcList 是可重复的 -src：首次 Set 时丢弃默认值，之后逐次追加。
+type srcList struct {
+	paths []string
+	set   bool
+}
+
+func (s *srcList) String() string { return strings.Join(s.paths, ",") }
+
+func (s *srcList) Set(v string) error {
+	if strings.TrimSpace(v) == "" {
+		return fmt.Errorf("空的源码目录")
+	}
+	if !s.set {
+		s.paths = nil
+		s.set = true
+	}
+	s.paths = append(s.paths, v)
+	return nil
+}
+
+/* 默认解析领域契约 + api 层 DTO；可用 -src 覆盖（可重复）。 */
+var srcs = srcList{paths: []string{"internal/domain", "internal/api"}}
+
+func init() { flag.Var(&srcs, "src", "Go 源码目录（可重复，默认 internal/domain,internal/api）") }
 
 func defaultOutDir() string {
 	wd, err := os.Getwd()
@@ -55,7 +84,8 @@ type eventConst struct {
 	Value  string // config.changed
 }
 
-func parseDomain(srcDir string) (map[string]structInfo, []eventConst, error) {
+/* parsePackage 解析单个 Go 包目录的全部 struct 与 Event* 常量。 */
+func parsePackage(srcDir string) (map[string]structInfo, []eventConst, error) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, srcDir, nil, 0)
 	if err != nil {
@@ -213,13 +243,22 @@ func emitInterface(sb *strings.Builder, si structInfo, structs map[string]struct
 	sb.WriteString("}\n\n")
 }
 
-/* 生成顺序：被依赖的嵌套结构在前（PageSize/Margin/FontSource → Config → ConfigResponse）。 */
+/* typeOrder 是输出白名单与顺序：被依赖的嵌套结构在前。
+ * domain 段为配置 / 文件 / 字体 / 字帖契约，api 段为更新契约。
+ * 不在此清单中的类型（含已废弃的 PrintRequest、从未存在的 PDFExportRequest）不输出。 */
+var typeOrder = []string{
+	/* internal/domain */
+	"PageSize", "Margin", "FontSource", "Config", "ServerMeta", "WorkspaceFile",
+	"FontEntry", "DocumentEntry", "FontLibrary", "ConfigResponse",
+	/* internal/api（更新检查 / 安装） */
+	"UpdateInfo", "UpdateAssets", "InstallResult",
+}
+
 func genTypesTS(structs map[string]structInfo, events []eventConst) []byte {
-	order := []string{"PageSize", "Margin", "FontSource", "Config", "ServerMeta", "WorkspaceFile", "FontEntry", "DocumentEntry", "PDFExportRequest", "PrintRequest", "ConfigResponse"}
 	var sb strings.Builder
-	sb.WriteString("// 由 cmd/typegen 从 internal/domain 生成，请勿手改（修改 Go 结构后运行 go run ./cmd/typegen）。\n")
+	sb.WriteString("// 由 cmd/typegen 从 internal/domain + internal/api 生成，请勿手改（修改 Go 结构后运行 go run ./cmd/typegen）。\n")
 	sb.WriteString("// 契约镜像：zitie.config 键名（Page/Margin/FontSource 为嵌套对象）。\n\n")
-	for _, name := range order {
+	for _, name := range typeOrder {
 		si, ok := structs[name]
 		if !ok {
 			continue
@@ -279,10 +318,13 @@ var sampleOverrides = map[string]any{
 	"Config": config.DefaultConfig(),
 }
 
+/* genSamplesJSON 只取 typeOrder 中存在的结构，避免内部实现类型混入样本。 */
 func genSamplesJSON(structs map[string]structInfo) []byte {
-	names := make([]string, 0, len(structs))
-	for n := range structs {
-		names = append(names, n)
+	names := make([]string, 0, len(typeOrder))
+	for _, n := range typeOrder {
+		if _, ok := structs[n]; ok {
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	all := map[string]any{}
@@ -295,9 +337,29 @@ func genSamplesJSON(structs map[string]structInfo) []byte {
 
 /* ---------- 主流程 ---------- */
 
+/* mergePackages 合并多个源码目录的解析结果；同名结构视为配置错误（不静默覆盖）。 */
+func mergePackages(dirs []string) (map[string]structInfo, []eventConst, error) {
+	all := map[string]structInfo{}
+	var events []eventConst
+	for _, dir := range dirs {
+		structs, evs, err := parsePackage(dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		for name, si := range structs {
+			if _, dup := all[name]; dup {
+				return nil, nil, fmt.Errorf("结构 %s 在多个源码目录中重复定义（%s）", name, dir)
+			}
+			all[name] = si
+		}
+		events = append(events, evs...)
+	}
+	return all, events, nil
+}
+
 func main() {
 	flag.Parse()
-	structs, events, err := parseDomain(*domainSrc)
+	structs, events, err := mergePackages(srcs.paths)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "typegen:", err)
 		os.Exit(1)
@@ -315,7 +377,7 @@ func main() {
 				continue
 			}
 			if !bytes.Equal(got, want) {
-				fmt.Fprintf(os.Stderr, "typegen: %s 与 domain 漂移，请运行 go run ./cmd/typegen\n", name)
+				fmt.Fprintf(os.Stderr, "typegen: %s 与 Go 源码漂移，请运行 go run ./cmd/typegen\n", name)
 				drifted = true
 			}
 		}

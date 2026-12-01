@@ -104,6 +104,39 @@ for (const method of Object.keys(mockByMethod)) {
 }
 assert.deepEqual(orphans, [], '以下 mock 分支在 Go 路由表中不存在：\n' + orphans.join('\n'));
 
+/* ---------- 响应字段抽样对照（T2）：api DTO 的 Go json tag ↔ generated/types.ts ----------
+ * typegen 收口后 api 层契约的唯一来源是 internal/domain + internal/api；这里抽样
+ * UpdateInfo / UpdateAssets / InstallResult 三个响应体，确认生成物字段与 Go json tag
+ * 逐字段一致，且 client.ts 不再本地手写同名 DTO 接口。 */
+const apiDtoSrc = readFileSync(join(root, 'internal/api/update.go'), 'utf8') + '\n'
+	+ readFileSync(join(root, 'internal/api/update_install.go'), 'utf8');
+const generatedTs = readFileSync(join(root, 'web/src/generated/types.ts'), 'utf8');
+function goJSONFields(src, struct) {
+	const re = new RegExp('type ' + struct + ' struct \\{([\\s\\S]*?)\\n\\}', 'm');
+	const mm = re.exec(src);
+	assert.ok(mm, 'Go 源中未找到结构 ' + struct);
+	const out = [];
+	const tagRe = /json:"([^",]+)/g;
+	let t;
+	while ((t = tagRe.exec(mm[1]))) if (t[1] !== '-') out.push(t[1]);
+	return out;
+}
+function tsInterfaceBody(name) {
+	const start = generatedTs.indexOf('export interface ' + name + ' {');
+	assert.ok(start >= 0, 'generated/types.ts 缺少接口 ' + name);
+	const end = generatedTs.indexOf('\n}', start);
+	return generatedTs.slice(start, end);
+}
+for (const name of ['UpdateInfo', 'UpdateAssets', 'InstallResult']) {
+	const body = tsInterfaceBody(name);
+	for (const f of goJSONFields(apiDtoSrc, name)) {
+		assert.ok(body.indexOf(f + ':') !== -1, name + ' 缺少字段 ' + f + '（Go json tag）');
+	}
+	assert.ok(!clientSrc.includes('interface ' + name),
+		'client.ts 不应再手写 ' + name + '（应从 generated/types 导入）');
+}
+
+console.log('  api DTO 字段抽样：UpdateInfo / UpdateAssets / InstallResult 与 Go json tag 对齐，client.ts 无手写副本');
 console.log('  Go 路由 ' + business.length + ' 条 ↔ MockTransport 分支（' +
 	Object.keys(mockByMethod).map(function (k) { return k + ':' + mockByMethod[k].size; }).join(' ') + '）双向对齐');
 console.log('API 契约对照通过（U6）');

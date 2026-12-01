@@ -13,7 +13,36 @@
 
 ## [Unreleased]
 
-（暂无待发布变更。）
+### 新增
+
+- 应用内更新设计文档 `doc/in-app-update-design.md`：由「只检查 + 提示下载地址」变更为
+  应用内下载 + checksums 校验 + 原子热替换 + 重启（参考 hpic 自研路线，不引入 Sparkle）；
+  覆盖 macOS / Windows / Linux 平台矩阵、接口契约与风险处置。
+- 应用内下载并安装更新（`POST /api/update/install`）：按平台匹配 GitHub Release 资产
+  （macOS 整包 zip、Windows portable zip、Linux tar.gz），下载后经 SHA-256 清单校验，
+  再原子替换；macOS 整包覆盖 `.app` 并 ad-hoc 重签、去 quarantine，Windows 文件占用时
+  写 sidecar 留待重启覆盖，校验失败保留原版本不受影响。
+- 应用内重启生效（`POST /api/update/restart`）：内核复用统一收尾退出，另起 detached
+  helper 等待旧进程退出后完成平台收尾并自动重开（macOS 清理残留壳窗口后以 `open -n`
+  启动新包；Windows 覆盖 sidecar；Linux `nohup` 拉起）。
+- 「更多」页更新组支持一键下载安装、发布说明展示、5 秒倒计时自动重启与错误提示；
+  无可用安装包时回退「前往下载」链接。
+
+### 维护
+
+- 前端巨型组件结构治理（T3）：`web/src/Panel.jsx` 由 2627 行降至 326 行，`Preview.jsx`
+  （833 → 823）、`DocsPage.jsx`（388 → 252）、`FontManager.jsx`（770 → 589）同步瘦身；
+  累计新增 30+ 个独立组件 / 工具模块（预设、字格、版式、文字、内容与元信息分组、字体管理
+  各行与筛选、字帖库行与工具条、输出操作、更新组、分享浮层等）。页面级组件只做状态编排，
+  纯 UI 块由父级持有状态、经 props 上抛回调，DOM 结构与交互零漂移；`sanitizeFileName`
+  等重复实现收敛到 `web/src/fileUtils.js`。
+- 契约收口（T1 / T2）：`cmd/typegen` 默认收录 `internal/domain` 与 `internal/api` 双源码
+  目录，api DTO 统一生成进 `generated/types.ts` 并由 `client.ts` 导入；`MockTransport`
+  语义对齐真实后端（含 install 校验分支与 `injectFault` 失败注入），并补错误路径用例
+  （`test/error-paths.test.mjs`）与 api-contract 响应字段抽样。
+- 许可证改为 MIT：新增 `LICENSE`，取代原「未附授权文件、仅限个人学习交流」口径；
+  README（徽章 + 说明）、`scripts/macos-app-bundle.sh` 的 Info.plist 版权串、
+  `.goreleaser.yaml` 的 `license:`（Proprietary → MIT）同步更新。
 
 ## [v0.0.5] - 2026-12-01
 

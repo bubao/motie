@@ -1,9 +1,8 @@
 // 更新检查：查 GitHub Releases 的 latest tag 并与当前版本比较。
 //
-// 只做「提示有新版 + 打开发布页」，不自动下载/安装（macOS 分发给朋友场景，
-// 用户手动从 GitHub Release 取包；避免引入签名/公证之外的复杂链路）。
-// 2026-11-27 已评估「是否引入签名校验后下载」，结论维持只提示，
-// 依据见 doc/desktop-architecture.md §12。
+// 只查询「是否有新版 + 可热替换归档地址」，不自动下载/安装；
+// 安装 / 重启由显式的 POST /api/update/install、/api/update/restart 触发
+// （设计见 doc/in-app-update-design.md，§12 决策已变更）。
 package api
 
 import (
@@ -11,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +26,24 @@ type UpdateInfo struct {
 	Latest      string `json:"latest"`
 	URL         string `json:"url,omitempty"`
 	PublishedAt string `json:"published_at,omitempty"`
+	Notes       string `json:"notes,omitempty"`
 	Newer       bool   `json:"newer"`
+	/* Assets 为按当前 GOOS/GOARCH 匹配出的发布资产（binaryUrl 为空表示该平台
+	 * 无可热替换归档，UI 回退「前往下载」）。 */
+	Assets *UpdateAssets `json:"assets,omitempty"`
+}
+
+/* UpdateAssets 是按平台匹配出的 Release 资产。 */
+type UpdateAssets struct {
+	BinaryURL   string `json:"binaryUrl"`
+	ManualURL   string `json:"manualUrl,omitempty"`
+	ChecksumURL string `json:"checksumUrl,omitempty"`
+}
+
+/* ReleaseAsset 是 GitHub Release assets[] 的解析形状（只取匹配所需字段）。 */
+type ReleaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
 const (
@@ -112,21 +129,26 @@ func (u *Updater) Latest(ctx context.Context) (UpdateInfo, error) {
 	}
 
 	var payload struct {
-		TagName     string `json:"tag_name"`
-		HTMLURL     string `json:"html_url"`
-		PublishedAt string `json:"published_at"`
+		TagName     string         `json:"tag_name"`
+		HTMLURL     string         `json:"html_url"`
+		PublishedAt string         `json:"published_at"`
+		Body        string         `json:"body"`
+		Assets      []ReleaseAsset `json:"assets"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return u.cacheFailure(UpdateInfo{Current: u.current}, fmt.Errorf("解析更新信息失败: %w", err))
 	}
 
 	latest := strings.TrimPrefix(strings.TrimSpace(payload.TagName), "v")
+	assets := matchUpdateAssets(payload.Assets, runtime.GOOS, runtime.GOARCH)
 	info := UpdateInfo{
 		Current:     u.current,
 		Latest:      latest,
 		URL:         payload.HTMLURL,
 		PublishedAt: payload.PublishedAt,
+		Notes:       payload.Body,
 		Newer:       compareVersions(latest, u.current) > 0,
+		Assets:      &assets,
 	}
 
 	u.mu.Lock()
@@ -246,6 +268,100 @@ func cmpInt(a, b int) int {
 		return 1
 	}
 	return 0
+}
+
+/*
+matchUpdateAssets 按 GOOS/GOARCH 从 Release 资产中挑出「可热替换归档 / 手动安装包 / 校验清单」。
+
+匹配规则基于发布链实际命名（cmd/packager、.goreleaser.yaml、release.yml）：
+  - darwin ：binary = Motie-<v>-macOS-<arch>.zip（整包 .app）；manual = *.dmg；checksums-macos.txt
+  - windows：binary = motie-<v>-windows-<arch>-portable.zip，或 goreleaser 的 *_Windows_x86_64.zip；
+    manual = -setup.exe（优先）/ 裸 .exe；checksums-windows.txt
+  - linux  ：binary = motie_<v>_Linux_<x86_64|arm64>.tar.gz；manual = .deb/.rpm；
+    checksum = *_checksums.txt 或 checksums.txt
+
+一律大小写不敏感比较；binary / manual / checksum 均按 rank 取最优候选。
+*/
+func matchUpdateAssets(assets []ReleaseAsset, goos, goarch string) UpdateAssets {
+	var out UpdateAssets
+	type assetPick struct {
+		url  string
+		rank int // 越小越优先
+	}
+	var binPick, manualPick, sumPick *assetPick
+	consider := func(dst **assetPick, url string, rank int) {
+		if *dst == nil || rank < (*dst).rank {
+			*dst = &assetPick{url: url, rank: rank}
+		}
+	}
+
+	archAlts := map[string][]string{
+		"amd64": {"amd64", "x86_64"},
+		"arm64": {"arm64", "aarch64"},
+	}[goarch]
+
+	hasArch := func(name string) bool {
+		if len(archAlts) == 0 {
+			return true
+		}
+		for _, alt := range archAlts {
+			if strings.Contains(name, alt) {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, a := range assets {
+		name := strings.ToLower(strings.TrimSpace(a.Name))
+		switch goos {
+		case "darwin":
+			switch {
+			case strings.HasSuffix(name, ".zip") && strings.HasPrefix(name, "motie-") && hasArch(name):
+				consider(&binPick, a.BrowserDownloadURL, 0)
+			case strings.HasSuffix(name, ".dmg"):
+				consider(&manualPick, a.BrowserDownloadURL, 0)
+			case name == "checksums-macos.txt":
+				consider(&sumPick, a.BrowserDownloadURL, 0)
+			}
+		case "windows":
+			switch {
+			case strings.HasSuffix(name, "-portable.zip") && hasArch(name):
+				// portable 为明确的单文件便携包，优先于 goreleaser 归档
+				consider(&binPick, a.BrowserDownloadURL, 0)
+			case strings.HasSuffix(name, ".zip") && strings.Contains(name, "_windows_"):
+				consider(&binPick, a.BrowserDownloadURL, 1)
+			case strings.HasSuffix(name, "-setup.exe"):
+				consider(&manualPick, a.BrowserDownloadURL, 0)
+			case strings.HasSuffix(name, ".exe"):
+				consider(&manualPick, a.BrowserDownloadURL, 1)
+			case name == "checksums-windows.txt":
+				consider(&sumPick, a.BrowserDownloadURL, 0)
+			}
+		case "linux":
+			switch {
+			case strings.HasSuffix(name, ".tar.gz") && strings.Contains(name, "_linux_") && hasArch(name):
+				consider(&binPick, a.BrowserDownloadURL, 0)
+			case strings.HasSuffix(name, ".deb"), strings.HasSuffix(name, ".rpm"):
+				consider(&manualPick, a.BrowserDownloadURL, 0)
+			case strings.HasSuffix(name, "_checksums.txt"):
+				consider(&sumPick, a.BrowserDownloadURL, 0)
+			case name == "checksums.txt":
+				consider(&sumPick, a.BrowserDownloadURL, 1)
+			}
+		}
+	}
+
+	if binPick != nil {
+		out.BinaryURL = binPick.url
+	}
+	if manualPick != nil {
+		out.ManualURL = manualPick.url
+	}
+	if sumPick != nil {
+		out.ChecksumURL = sumPick.url
+	}
+	return out
 }
 
 /* cacheFailure 写入失败负缓存并返回 (info, err)。 */

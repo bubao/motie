@@ -15,6 +15,9 @@ import path from 'node:path';
 import net from 'node:net';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+/* mock ↔ 后端错误路径对照表（唯一事实源）：vitest 侧逐条验证 mock，
+ * 本脚本用真实 Go 内核验证其中可稳定触发的子集，两侧共用同一状态码 / 文案。 */
+import { ERROR_PATHS } from './fixtures/error-paths.js';
 
 var ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 var DIST = path.join(ROOT, 'dist');
@@ -248,6 +251,26 @@ if (!goVersion) {
 				JSON.stringify(fontsData).slice(0, 200));
 
 			var origin = 'http://127.0.0.1:' + realPort;
+
+			/* ---- 错误路径：真实内核 vs 对照表（不依赖浏览器） ---- */
+			for (const c of ERROR_PATHS.filter(function (x) { return x.realE2E; })) {
+				/* GET / DELETE 用例带完整 path（含 query），POST 用例给 route */
+				var erUrl = origin + (c.path !== undefined ? c.path : c.route);
+				var er = await cdpFetch(erUrl, {
+					method: c.method,
+					headers: { 'Content-Type': 'application/json' },
+					body: c.body === undefined ? undefined : JSON.stringify(c.body)
+				}, 10000);
+				var etext = await er.text();
+				check('错误路径 ' + c.key + ' → HTTP ' + c.status, er.status === c.status,
+					'HTTP ' + er.status + ' body=' + etext.slice(0, 160));
+				check('错误路径 ' + c.key + ' 文案含「' + c.error + '」', etext.indexOf(c.error) !== -1, etext.slice(0, 160));
+			}
+			ERROR_PATHS.filter(function (x) { return !x.realE2E; }).forEach(function (c) {
+				warnings.push('错误路径 ' + c.key + ' 未做真实内核断言：' + c.trigger);
+				console.log('  skip 错误路径 ' + c.key + '（' + c.trigger + '）');
+			});
+
 			var profile = fs.mkdtempSync(path.join(os.tmpdir(), 'zitie-real-ui-'));
 			var launched = null;
 			var page = null;

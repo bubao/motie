@@ -6,6 +6,9 @@ import { useSheetLayout } from './hooks/useSheetLayout.js';
 import { useZgBackground } from './hooks/useZgBackground.js';
 import { pushToast, replaceHan, setContent } from './store.js';
 import { BigPreview } from './BigPreview.jsx';
+import { ZoomBar } from './ZoomBar.jsx';
+import { PreviewEmpty } from './PreviewEmpty.jsx';
+import { PageTools } from './PageTools.jsx';
 
 /* 元信息日期（T2.2）：YYYY-MM-DD，屏幕 / 打印 / PDF 一致 */
 function dateStamp(d) {
@@ -120,13 +123,17 @@ export function Preview({ pinyinReady, printRange }) {
 		printRangeRef.current = parsed;
 		if (parsed.invalid) {
 			var msg = '打印范围无效：请用「2」或「1,3-5」形式，且不超过总页数 ' + pageCount + '。';
-			if (lastRangeErrRef.current !== msg) {
-				lastRangeErrRef.current = msg;
+			if (lastRangeErrRef.current === msg) return undefined;
+			lastRangeErrRef.current = msg;
+			/* 逐键输入会产生中间非法态（如「1,」「1,3-」）：停顿 800ms 仍非法才提示，
+			 * 避免打字过程中被错误 toast 打断 */
+			var timer = window.setTimeout(function () {
 				dispatch(pushToast({ type: 'error', text: msg }));
-			}
-		} else {
-			lastRangeErrRef.current = '';
+			}, 800);
+			return function () { window.clearTimeout(timer); };
 		}
+		lastRangeErrRef.current = '';
+		return undefined;
 	}, [printRange, pageCount, dispatch]);
 
 	/* 按需渲染（T2.4）：观察 .rp-page 进入视口（提前 120%），仅标记渲染；
@@ -606,13 +613,7 @@ export function Preview({ pinyinReady, printRange }) {
 					onDoubleClick={onContentDoubleClick}
 				>
 					{charCount === 0 ? (
-						/* 空态：不渲染空页，给出开始引导（打印时随 no-print 隐藏） */
-						<div className="rp-empty no-print">
-							<div className="rp-empty-icon" aria-hidden="true">帖</div>
-							<p className="rp-empty-title">输入汉字，开始制作字帖</p>
-							<p className="rp-empty-sub">在左侧「内容」页输入文字，或从「示例库」挑一个开始</p>
-							<button type="button" className="rp-btn rp-btn-primary rp-empty-btn" onClick={goContent} title="切到左侧「内容」页并聚焦输入框">去输入内容</button>
-						</div>
+						<PreviewEmpty onGoContent={goContent} />
 					) : layout.pages.map(function (page, pageIndex) {
 						return (
 							<div className="rp-page" data-page={pageIndex} key={pageIndex}>
@@ -791,20 +792,11 @@ export function Preview({ pinyinReady, printRange }) {
 									{config.ShowPageNo ? '第 ' + (pageIndex + 1) + ' / ' + layout.pages.length + ' 页' : ''}
 										{config.ShowScore ? '　　得分：＿＿＿＿' : ''}
 									</p>
-										{/* 页级微调（Z3）：删除本页内容 / 与下页合并（不打印、可撤销）。
-										    末页用 aria-disabled 而非 disabled：保留悬停说明与点击反馈（guard 会提示原因） */}
-										<div className="rp-page-tools no-print">
-											<button type="button" className="rp-link" onClick={function () { onDeletePage(pageIndex); }}>删去本页</button>
-											<button
-												type="button"
-												className={'rp-link' + (pageIndex >= layout.pages.length - 1 ? ' is-disabled' : '')}
-												aria-disabled={pageIndex >= layout.pages.length - 1 || undefined}
-												title="把本页内容并入下一页（不打印、可撤销）；已是最后一页时不可用"
-												onClick={function () { onMergePage(pageIndex); }}
-											>
-												与下页合并
-											</button>
-										</div>
+										<PageTools
+											isLast={pageIndex >= layout.pages.length - 1}
+											onDelete={function () { onDeletePage(pageIndex); }}
+											onMerge={function () { onMergePage(pageIndex); }}
+										/>
 								</div>
 							</div>
 						</div>
@@ -816,13 +808,15 @@ export function Preview({ pinyinReady, printRange }) {
 					: charCount + (isControl ? ' 个图案' : isStroke ? ' 个笔画' : ' 个汉字') + ' · 共 ' + layout.pages.length + ' 页'}</p>
 			</div>
 			{/* 缩放条：右下角浮层（绝对定位，不随纸张列表滚动）；手动缩放后点「适应」恢复自动 */}
-			<div className="rp-zoombar no-print" role="group" aria-label="预览区缩放">
-				<button type="button" className="rp-zoom-btn" onClick={zoomOut} disabled={scale <= ZOOM_MIN + 1e-6} aria-label="缩小" title="缩小（Ctrl + 滚轮）">−</button>
-				<button type="button" className={'rp-zoom-pct' + (zoomMode === 'fit' ? ' is-auto' : '')} onClick={resetZoom} title="点击恢复「适应」">{Math.round(scale * 100)}%</button>
-				<button type="button" className="rp-zoom-btn" onClick={zoomIn} disabled={scale >= ZOOM_MAX - 1e-6} aria-label="放大" title="放大（Ctrl + 滚轮）">+</button>
-				<span className="rp-zoom-sep" aria-hidden="true"></span>
-				<button type="button" className={'rp-zoom-fit' + (zoomMode === 'fit' ? ' is-active' : '')} onClick={resetZoom} aria-pressed={zoomMode === 'fit'} title="按窗口大小自动适应">适应</button>
-			</div>
+			<ZoomBar
+				scale={scale}
+				mode={zoomMode}
+				zoomMin={ZOOM_MIN}
+				zoomMax={ZOOM_MAX}
+				onZoomIn={zoomIn}
+				onZoomOut={zoomOut}
+				onReset={resetZoom}
+			/>
 			<BigPreview char={bigChar} strokeAnim={config.StrokeAnim} zg={zg} isPy={isPyGrid} bar={isPyBar} dx={config.CharOffsetX || 0} dy={config.CharOffsetY || 0} ratio={layout.ratio} weight={config.FontWeight} scale={config.CharScale} inkWidth={config.InkWidth} onClose={function () { setBigChar(''); }} />
 		</main>
 	);

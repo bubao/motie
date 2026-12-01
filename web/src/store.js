@@ -21,6 +21,9 @@ const initialConfig = loadConfig();
 
 const CONTENT_HISTORY_MAX = 100;
 
+/* 最近一次 setField 的字段与时刻：供「同字段连续编辑合并历史」使用（见 configSlice.setField）。 */
+var lastSetFieldEdit = { key: null, at: 0 };
+
 /* 模式迁移（switchMode 与 applyFields 共用）：保存当前类型快照 → 恢复目标类型快照 / 推荐默认。
  * ModeStates 随 zitie.config 主链落盘、多标签同步与导入导出。 */
 function applyModeSwitch(state, m) {
@@ -38,11 +41,22 @@ const configSlice = createSlice({
 	name: 'config',
 	initialState: Object.assign(initialConfig, { history: { past: [], future: [] } }),
 	reducers: {
-		setField: function (state, action) {
-			const key = action.payload.key;
-			var next = normalizeField(key, action.payload.value);
-			pushHistory(state, pickModeSnapshot(state));
-			state[key] = next;
+		setField: {
+			reducer: function (state, action) {
+				const key = action.payload.key;
+				var next = normalizeField(key, action.payload.value);
+				/* 连续编辑（拖滑杆 / 逐键输入数字）由调用方显式开启合并：同字段在时间窗内
+					 * 只记一步撤销，否则一次拖动会产生几十条历史，Ctrl+Z 要按很多次。
+					 * 普通改动仍逐步入栈，保持既有撤销语义。 */
+				var coalesce = !!action.meta.coalesce;
+				var merge = coalesce && lastSetFieldEdit.key === key && Date.now() - lastSetFieldEdit.at < 1000;
+				if (!merge) pushHistory(state, pickModeSnapshot(state));
+				lastSetFieldEdit = coalesce ? { key: key, at: Date.now() } : { key: null, at: 0 };
+				state[key] = next;
+			},
+			prepare: function (payload, opts) {
+				return { payload: payload, meta: { coalesce: !!(opts && opts.coalesce) } };
+			}
 		},
 		setContent: function (state, action) {
 			var next = normalizeField('Content', action.payload);
@@ -116,6 +130,7 @@ const configSlice = createSlice({
 		resetHistory: function (state) {
 			state.history.past = [];
 			state.history.future = [];
+			lastSetFieldEdit = { key: null, at: 0 };
 		}
 	}
 });

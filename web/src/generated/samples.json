@@ -56,6 +56,11 @@
     "type": "",
     "url": ""
   },
+  "InstallResult": {
+    "installed_version": "",
+    "need_restart": false,
+    "pending": false
+  },
   "Margin": {
     "bottom": 0,
     "left": 0,
@@ -66,13 +71,24 @@
     "height": 0,
     "width": 0
   },
-  "PrintRequest": {
-    "html": ""
-  },
   "ServerMeta": {
     "app": "",
     "port": 0,
     "version": ""
+  },
+  "UpdateAssets": {
+    "binaryUrl": "",
+    "checksumUrl": "",
+    "manualUrl": ""
+  },
+  "UpdateInfo": {
+    "assets": {},
+    "current": "",
+    "latest": "",
+    "newer": false,
+    "notes": "",
+    "published_at": "",
+    "url": ""
   },
   "WorkspaceFile": {
     "content": "",

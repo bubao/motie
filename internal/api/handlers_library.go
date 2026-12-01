@@ -116,8 +116,8 @@ func (s *Server) handleLibraryDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deps.Library.Delete(body.ID); err != nil {
-		/* 文件已删、索引残留：不报错给前端造成误解，但记录在响应里便于诊断 */
-		writeJSON(w, http.StatusOK, map[string]any{"ok": "true", "warn": err.Error()})
+		/* 内容文件已删但索引删除失败属真实失败：静默返回 200 会让用户以为已删干净 */
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "移除字帖失败，请重试"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": "true"})

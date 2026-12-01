@@ -1,4 +1,4 @@
-// 由 cmd/typegen 从 internal/domain 生成，请勿手改（修改 Go 结构后运行 go run ./cmd/typegen）。
+// 由 cmd/typegen 从 internal/domain + internal/api 生成，请勿手改（修改 Go 结构后运行 go run ./cmd/typegen）。
 // 契约镜像：zitie.config 键名（Page/Margin/FontSource 为嵌套对象）。
 
 export interface PageSize {
@@ -69,12 +69,35 @@ export interface DocumentEntry {
 	updated_at: string;
 }
 
-export interface PrintRequest {
-	html: string;
+export interface FontLibrary {
+	system: FontEntry[];
+	user: FontEntry[];
 }
 
 export interface ConfigResponse extends ServerMeta {
 	config: Config;
+}
+
+export interface UpdateInfo {
+	current: string;
+	latest: string;
+	url: string;
+	published_at: string;
+	notes: string;
+	newer: boolean;
+	assets: UpdateAssets;
+}
+
+export interface UpdateAssets {
+	binaryUrl: string;
+	manualUrl: string;
+	checksumUrl: string;
+}
+
+export interface InstallResult {
+	installed_version: string;
+	need_restart: boolean;
+	pending: boolean;
 }
 
 export const EVENTS = {

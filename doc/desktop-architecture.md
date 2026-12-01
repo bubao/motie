@@ -234,7 +234,7 @@ motie/
 1. ✅ **Go 内核 + mac 壳 MVP**（已完成）：本地 HTTP + 同源校验 + 静态托管 + config 落盘 + txt 读写 + PDF 组装导出；Swift WKWebView 壳可用（含托盘 / Dock 重开与原生打印桥），未装 swiftc 时回退 Chromium `--app`。
 2. ✅ **桌面能力补齐**（已完成）：系统字体扫描 + 用户字体库（JSON 索引）；版式预设；最近文件。
 3. 🚧 **Windows / Linux 原生壳**：两平台当前一律走 Chromium 系 `--app` 回退（desktop_windows.go / desktop_linux.go），Go 侧挂载点为同目录 `motie-shell.exe` / `motie-shell`；两平台壳源码已备（`native_windows/motie-shell.cs`、`native_linux/motie-shell.c`），但无法在本机（macOS）编译 / 运行验证，首次目标机构建与行为核对见 `doc/native-shells.md`。已实测的有限子集：`GOOS=windows/linux`（amd64、arm64）交叉编译通过、带 PE 资源链接通过；发布资产链本机可生成（gen-assets → Linux hicolor 9 尺寸图标 / Windows syso）；`goreleaser release --snapshot` 本机实跑成功——Windows zip / Linux tar.gz 内容正确，deb/rpm 含 `/usr/bin/motie` + `motie.desktop`（`Exec=motie %U`、`Icon=motie`）+ 9 尺寸图标，且 `motie.exe` 为 PE32+ GUI 子系统（subsystem=2，无控制台黑框）。
-4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（检查已实现并只提示下载地址；2026-11-27 已完成「是否引入签名校验后下载」评估，结论：维持只提示，依据见 §12）。
+4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（检查已上线；2026-12-01 决策变更：由「只提示」改为应用内下载 + 校验 + 热替换，设计见 `doc/in-app-update-design.md`，§12 评估结论已相应修订）。
 5. ✅ **三端接入统一**（已完成）：transport 自动探测（web 默认走 Go，见 §9.1）+ 本地模式标注 + 契约双向对照测试（`api-contract.test.mjs` / `transport-dto.test.jsx`）。
 6. ✅ **能力门收口**（已完成）：字体库 / 字帖 / 预设 / PDF / 导出 / 更新全部改读 `ui.backend`（见 §9.1.1），仅打印桥保留壳判定；补充 `detect-backend` 单测与 e2e。
 7. ✅ **本地模式持久化**（已完成）：mock 的配置 / 文件 / 字帖库 / 预设写入统一快照 `zitie.mock.v1`（字体仍在 IndexedDB），刷新不丢、旧 `zitie.config` 键自动迁移；`test/mock-persist.test.jsx` 锁定。
@@ -253,7 +253,7 @@ motie/
   （网络抖动 / GitHub 限流时不反复请求）；版本比较按 SemVer（含预发布语义：`x.y.z-beta < x.y.z`，
   无法解析保守视为相等）；HTTP 沿用 `http.DefaultTransport`，即尊重环境变量代理（`HTTPS_PROXY` /
   `HTTP_PROXY`）。未设置应用内代理项（与其余下载通道一致）。
-- **自动更新是否引入下载**：✅ **已评估（2026-11-27）——维持只检查 + 提示下载地址**。依据：macOS 自动更新事实标准 Sparkle 官方文档要求 HTTPS appcast（ATS）、Developer ID 代码签名与公证、EdDSA(ed25519) 签名发布归档，且签名私钥必须离线保管（sparkle-project.org「Basic Setup」§3）；本项目分发形态为 GitHub Releases 便携包（Windows zip、Linux tar.gz / deb / rpm、macOS `make app-macos` 的 zip / dmg），无 appcast 与更新服务器，面向少量用户手动取包的成本可接受；Windows / Linux 亦无可信等价通道。若将来确需自动更新，最小路径 = macOS 接 Sparkle 2（EdDSA + Developer ID + 公证 + appcast），Win/Linux 仍只提示；不自研运行期下载 / 替换（避免替换正在运行的进程与无签名校验的中间人风险）。
+- **自动更新是否引入下载**：✅ **已评估（2026-11-27）：当时维持只检查 + 提示下载地址**，理由是 Sparkle 需 HTTPS appcast（ATS）、Developer ID 签名与公证、EdDSA 私钥离线保管（sparkle-project.org「Basic Setup」§3），而本项目无 appcast / 更新服务器。🔁 **2026-12-01 决策变更**：采纳 hpic 已验证的自研路线（HTTPS 下载 + checksums 校验 + 原子替换 + 重启，复用现有 GitHub Release 归档产物），不引入 Sparkle / 证书体系；macOS 整包 zip 热替换 + ad-hoc 重签，Windows portable zip + sidecar，Linux tar.gz 直接替换。完整方案、接口、平台矩阵与风险处置见 `doc/in-app-update-design.md`。
 
 ## 13. 实现要点清单
 

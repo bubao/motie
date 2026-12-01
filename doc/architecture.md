@@ -28,6 +28,8 @@
 - `web/src/core/pdf.js`：逐页光栅化为 JPEG 图像序列 + 纸张元信息（PDF 由桌面内核组装；纯浏览器无内核，导出入口置灰）
 - `web/src/hooks/useSheetLayout.js` / `useZgBackground.js`：版式与字格背景的 React 封装
 
+**UI 组件层**（`web/src/*.jsx`）：页面级组件（`App` / `Panel` / `Preview` / `BigPreview` / `DocsPage`）只做状态编排与布局；设置区各分组（预设 `PresetGroup`、字格 `GridPanel`、版式 `LayoutPanel`、文字 `TextPanel`、内容 `ContentPanel` / `ContentTools`、元信息 `MetaGroup`、备份 / 访问权限 `BackupGroup` / `AccessGroup`、更新 `UpdateGroup`）、字体管理（`FontManager` + 行 / 当前 / 预览 / 系统字体 / 网址 / 本地筛选各件）、字帖库（`DocsPage` + `DocRow` / `DocsToolbar` / `DocsSaveBox` / `DocsEmptyState`）、输出与浮层（`OutputActions` / `ShareQrModal` / `BigPreview`）均已独立成文件；纯 UI 块由父级持有状态、经 props 上抛回调。共享基础件：`Group.jsx`（分组容器）、`OpIcon.jsx`、`FilePickButton.jsx`、`ToastHost.jsx`、`SideRail.jsx`、`ZoomBar.jsx`、`PageTools.jsx`、`PreviewEmpty.jsx`。通用工具：`fileUtils.js`（文件名清洗 / 下载）、`controls.jsx`。
+
 ## 第三方库
 
 HanziWriter 2.2.2（笔顺，CDN / vendor）、pinyin-pro 3.29.5（拼音，CDN / vendor）。jsPDF 曾用于前端 PDF 合成，已改由 Go 内核组装（JPEG 直通 DCTDecode），依赖已移除。`pinyin-util` 曾为练字版内联依赖，T5 精简后已不再使用，依赖已从 `package.json` 移除。
@@ -47,7 +49,9 @@ zitie/
 │   └── src/
 │       ├── core/     # 纯逻辑 ESM 核心（config / content / sheet-layout / zg-bg / font / assets / pinyin / stroke-order / stroke-library / pdf）
 │       ├── hooks/    # useSheetLayout / useZgBackground
-│       └── *.jsx      # main.jsx / App.jsx / Panel.jsx / Preview.jsx / BigPreview.jsx / store.js / styles.css
+│       ├── *.jsx      # 页面级 App/Panel/Preview/BigPreview/DocsPage + 30+ 分组与纯 UI 组件（见模块清单）
+│       ├── fileUtils.js / controls.jsx  # 通用工具与基础控件
+│       └── store.js / styles.css
 ├── css/main.css      # 字格 / 分页 / 打印样式（两版共用）
 ├── dist/             # 完整版构建产物（单文件；核心离线，拼音 / 笔顺走 CDN；gitignore）
 ├── dist-react/       # 完整版多文件产物（gitignore）

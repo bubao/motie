@@ -2,9 +2,22 @@
 
 # 墨帖 · motie
 
-**纯前端字帖工具** —— 输入汉字，实时生成可打印、可导出 PDF 的字帖；同一套核心，另配一个为 Kindle 黑白墨水屏精简的**练字版**。（另有 Go 内核 + 原生窗口壳的**桌面版**，见[桌面版架构设计](doc/desktop-architecture.md)）
+**输入汉字，实时生成可打印、可导出 PDF 的练字字帖。**
 
-`纯前端单文件` · `桌面版（本机服务 + 原生窗口）` · `核心离线可用` · `v0.0.3`
+一套核心，三种形态：浏览器单文件（做字帖）、Kindle 练字版（离线描红）、Go + WebView 桌面版（本机服务 + 原生窗口 + 应用内更新）。
+
+`纯前端单文件` · `核心离线可用` · `无遥测`
+
+<p align="center">
+  <a href="https://github.com/bubao/motie/releases"><img src="https://img.shields.io/github/v/release/bubao/motie?style=flat-square&color=3b82f6&logo=github" alt="GitHub Release"></a>
+  <a href="https://github.com/bubao/motie/actions"><img src="https://img.shields.io/github/actions/workflow/status/bubao/motie/ci.yml?label=CI&style=flat-square&logo=githubactions" alt="CI"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/bubao/motie?style=flat-square&logo=go&logoColor=white" alt="Go Version"></a>
+  <a href="https://github.com/bubao/motie/releases/latest"><img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0" alt="macOS"></a>
+  <a href="https://github.com/bubao/motie/releases/latest"><img src="https://custom-icon-badges.demolab.com/badge/Windows-0078D6?logo=windows11&logoColor=white" alt="windows"></a>
+  <a href="https://github.com/bubao/motie/releases/latest"><img src="https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black" alt="Linux"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License: MIT"></a>
+  <a href="#两个版本"><img src="https://img.shields.io/badge/Kindle-Edition-FF9900?logo=amazon&logoColor=white" alt="Kindle Edition"></a>
+</p>
 
 ![墨帖主界面](screenshots/app-main.png)
 
@@ -14,12 +27,34 @@
 
 ## 目录
 
+- [快速开始](#快速开始)
 - [两个版本](#两个版本)
 - [功能特性](#功能特性)
-- [使用方法](#使用方法)
-- [本地运行与构建](#本地运行与构建)
+- [从源码构建](#从源码构建)
 - [文档](#文档)
 - [说明与安全](#说明与安全)
+
+## 快速开始
+
+**桌面版（推荐）** — 到 [Releases](https://github.com/bubao/motie/releases) 下载对应系统安装包：macOS `.dmg` / `.zip`、Windows 便携 zip / NSIS 安装器、Linux tar.gz / deb / rpm。打开即用，支持应用内检查更新与一键下载安装（macOS / Windows / Linux 策略不同，见[更新机制设计](doc/in-app-update-design.md)）。
+
+**浏览器版（免安装）** — 构建后把整个 `dist/` 目录拷到本地或任意静态托管：
+
+```bash
+npm install
+npm run build        # 生成 dist/index.html 与 dist/lite/
+open dist/index.html # 直接双击或拖进浏览器亦可，file:// 可正常工作
+```
+
+`index.html` 与 `lite/` 必须同目录：老设备打开入口会自动跳转练字版，只拷单文件会 404。
+
+**给 Kindle** — 只拷贝 `lite/index.html` 单个文件到设备，用实验浏览器打开即可：固定整页描红、无任何外部依赖。
+
+**本地开发**：
+
+```bash
+npm run dev          # Vite 开发服务器 http://localhost:5173/
+```
 
 ## 两个版本
 
@@ -28,7 +63,7 @@
 | 定位 | **做字帖**（生成 / 打印 / 导出 PDF），也可练字 | **练字**（离线，黑白墨水屏精简） |
 | 适用环境 | 现代浏览器（Chrome / Edge / Firefox / Safari） | Kindle 实验浏览器及其他老式浏览器 |
 | 技术形态 | React 18 + Redux + Vite，构建为单文件 | ES5 + 常规 CSS，单文件自包含 |
-| 体积 | 约 420 KB（笔顺 / 拼音走 CDN；PDF 由桌面内核组装） | 约 43 KB，无外部依赖 |
+| 体积 | 约 490 KB（默认构建；笔顺 / 拼音走 CDN，PDF 由桌面内核组装） | 约 44 KB，无外部依赖 |
 | 偏好存储 | localStorage（键 `zitie.config`，两版共用） | 同键，仅内容 / 字格样式 / 字体地址 |
 
 老设备会由入口脚本自动选择练字版，见[浏览器识别](doc/browser-detect.md)。
@@ -60,27 +95,16 @@
 
 ## 功能特性
 
-- **排版模板**：正常（全深色范字）、整页描红、一字三描红（每行前 N 格深色范字 + 其余浅色）、首字范字、空临格；完整版用缩略图点选
-- **字格**：田字格 / 米字格 / 米字格加回字框 / 回字格 / 拼音格 / 作文格 / 数字格，背景由代码生成 SVG data URI，零图片请求
-- **文字样式**：颜色与深浅独立于字格颜色；正文默认系统楷体（Kaiti SC / 楷体）
-- **版式**：每行格数（0 = 按纸张自适应，格子按可用宽均分铺满；锁定后整行居中）、行距、内容标题（居中，打印与 PDF 同步）
-- **空格子**：内容里的空格即空临格，与有字格同一套字格（仅无字）；每行末尾自动补满到整行格数，**每页也铺满整页行数**（内容不足的行补空临格，打开就是完整字帖纸）。相邻字格共享边界线（屏幕 / 打印 / PDF 均为单线，不出现双线）。内容页提供「插入空格」「插入空白页」按钮；真空行 = 分页，只含空格的行 = 一整行空临格
-- **拼音标注**：预览在拼音格上区四线三格内显示带声调拼音（仅「拼音格」；字帖不显示拼音、仅保留四线三格。完整版按需加载 pinyin-pro）
-- **笔顺动画**：单击字格编辑单字，双击 / 空格放大单字并逐笔演示，加载失败自动降级为静态放大；支持 Esc / 点击遮罩关闭
-- **真实预览**：预览纸宽与页边距按配置的毫米值以 96 dpi 换算，打印时交还 `@page`，所见即所得
-- **设置持久化**：内容、模板、字格、文字自动保存到浏览器本地（兼容旧键 `zitie-lite.config`）
-- **一键打印 / 导出 PDF**：自动隐藏操作面板与装饰，仅输出字帖内容
-- **字帖库（桌面版）**：本机 txt / md 内容源建立索引（标题 / 字数 / 收藏 / 时间），打开、另存、重命名、删除、搜索一体；PDF 由 Go 内核组装落盘，不再依赖前端 jsPDF
+- **排版模板**：正常（全深色范字）、整页描红、一字三描红（每行前 N 格深色范字 + 其余浅色）、首字范字、空临格；完整版用缩略图点选。
+- **字格**：田字格 / 米字格 / 米字格加回字框 / 回字格 / 拼音格 / 作文格 / 数字格，背景由代码生成 SVG data URI，零图片请求。
+- **文字样式与版式**：文字颜色、深浅独立于字格颜色；每行格数（0 = 按纸张自适应均分铺满，锁定后整行居中）、行距、内容标题（打印与 PDF 同步）。
+- **空临格铺满**：内容里的空格即空临格，与有字格同一套字格；每行末尾补满到整行格数，每页也铺满整页行数，打开就是完整字帖纸。相邻字格共享边界线，屏幕 / 打印 / PDF 均为单线。真空行 = 分页，只含空格的行 = 一整行空临格。
+- **拼音与笔顺**：拼音格上显示带声调拼音（仅「拼音格」，字帖本体不显示）；单击字格编辑单字，双击 / 空格放大并逐笔演示，加载失败自动降级为静态放大，Esc / 点击遮罩关闭。
+- **真实预览与输出**：预览纸宽与页边距按毫米以 96 dpi 换算，打印交还 `@page`，所见即所得；打印 / 导出自动隐藏操作面板与装饰。桌面版额外提供字帖库（本机 txt / md 索引：打开、另存、重命名、删除、搜索）与 A4 PDF 导出。
+- **设置持久化与分享**：内容、模板、字格、文字自动保存到浏览器本地（兼容旧键 `zitie-lite.config`）；设置预设可生成分享链接。
+- **桌面版**：Go 内核 REST/SSE + 内嵌 React + 平台原生 WebView 壳，默认只监听回环地址，支持应用内更新。
 
-## 使用方法
-
-1. 构建后拷贝整个 `dist/` 目录（`index.html` 与 `lite/` 需同目录：老设备打开 `index.html` 会自动跳转练字版，只拷单文件时跳转会 404），把 `dist/index.html` 拖进浏览器打开即可（`file://` 也能正常工作）。
-2. 或在项目目录执行 `npm run dev`，访问 <http://localhost:5173/> 预览。
-3. 在左侧输入汉字内容、选模板、调字格与版式，右侧实时预览。
-4. 点击「打印字帖」，或使用 `Ctrl / Cmd + P`；打印对话框选「另存为 PDF」亦可。桌面版可直接点击「导出 PDF」生成 A4 PDF（纯浏览器单文件形态不提供 PDF 合成，入口置灰）。
-5. 桌面版：构建 Go 内核与平台壳后运行（见[桌面版架构设计](doc/desktop-architecture.md)）；开发联调可用 `make run`，或 `MOTIE_NO_WINDOW=1 make run` 只起服务不拉窗口。
-
-## 本地运行与构建
+## 从源码构建
 
 ```bash
 npm install          # 安装构建依赖（Vite / React / esbuild 等）
@@ -91,29 +115,28 @@ npm run build:lite   # 仅重新生成 lite/index.html（练字版）
 npm run vendor       # 下载 hanzi-writer / pinyin-pro 到 vendor/
 ```
 
-桌面版发版流程使用 `make release`（发版向导：版本推导、VERSION 与 package.json 同步校验；git 动作默认 dry-run 只打印待执行命令，`make release ARGS=--commit` 才真实提交并打 Tag 推送）。
-
 供 Kindle 等老设备经 HTTP 访问时，用 Go 内核作服务器（内嵌前端产物）：`make run`（或 `MOTIE_NO_WINDOW=1 make run` 只起服务不拉窗口）。标准版打开 `http://<本机IP>:<端口>/index.html`，练字版 `http://<本机IP>:<端口>/lite/index.html`；在字体管理器「发布」后，练字版刷新即可在网络字体列表看到。
 
-`dist/` 与 `lite/` 均已 gitignore，由构建生成。分发时需整个 `dist/` 目录（`index.html` 与 `lite/` 同目录）：老设备打开 `index.html` 会自动跳转 `lite/index.html`；若只拷贝 `index.html`，练字版跳转会 404。只分发给 Kindle 时可单独拷 `lite/index.html`。
+桌面版打包用 `make app-macos / app-windows / app-linux`（或 `make goreleaser-snapshot`）；发版走 `make release`（向导默认 dry-run 只打印待执行命令，`make release ARGS=--commit` 才真实提交并打 Tag 推送）。
 
-**示例字体（`font/`）不随仓库分发**（共约 39MB，已 gitignore）。新克隆构建出的 `dist/font/` 为空，「本地字体」模式没有内置示例；如需内置示例，请自行把 ttf / otf / woff 字体放入 `font/` 后重新 `npm run build`（构建时会给出显式警告）。用户自己的字体走字体管理器导入，不受此影响。
+**示例字体（`font/`）不随仓库分发**（约 39 MB，已 gitignore）。新克隆构建出的 `dist/font/` 为空，「本地字体」模式没有内置示例；如需内置，自行把 ttf / otf / woff 放入 `font/` 后重新 `npm run build`（构建时会给出显式警告）。用户自己的字体走字体管理器导入，不受影响。
 
 ## 文档
 
 - [技术说明](doc/architecture.md)：框架 / 构建、共享核心、模块清单、打印与目录结构
-- [网页功能设计](doc/web-features.md)：功能地图、优先级与分期（**当前重点**）
+- [网页功能设计](doc/web-features.md)：功能地图、优先级与分期
 - [桌面版架构设计](doc/desktop-architecture.md)：Go 内核 + 内嵌 React + 平台 WebView 壳（含落地状态）
 - [练字版（Kindle）说明](doc/lite-kindle.md)：定位与交互、服务模式（字体发布 / 列表）
 - [浏览器识别](doc/browser-detect.md)：能力探测、UA 特征与 URL 覆盖参数
+- [更新机制设计](doc/in-app-update-design.md)：应用内更新接口与三平台替换策略
 - [常见问题](doc/faq.md)
 - [更新日志](CHANGELOG.md)：手工维护的版本变更记录（进行中变更写入 [Unreleased] 段；终端查看已发布历史用 `motie changelog`）
 
 ## 说明与安全
 
-- 浏览器单文件形态为纯静态、无后端、无遥测，偏好保存在本机浏览器；桌面版增加本机服务（默认仅监听回环地址），配置与字帖数据存放在本机应用数据目录，同样无遥测。
+- 浏览器单文件形态为纯静态、无后端、无遥测，偏好保存在本机浏览器；桌面版增加本机服务（默认仅监听回环地址），配置与字帖数据存放在本机应用数据目录，同样无遥测。写操作校验 `Origin`，文件写路径限制在用户选择的目录或应用数据目录内。
 - 自定义字体地址仅接受 http(s) 或相对路径，避免 CSS 注入；本地字体走 IndexedDB 导入。
-- 第三方库均来自公开 CDN（jsDelivr），也可用 `npm run vendor` 本地化；PDF 导出不再依赖前端 JS 合成库（逐页光栅化为 JPEG，由桌面内核直通嵌入组装）。
-- **离线边界**：默认构建的**拼音 / 笔顺动画**按需从 CDN 加载，离线时自动降级（不显示拼音 / 静态放大）；**排版 / 打印完全离线可用**，桌面版**导出 PDF** 亦完全离线（纯浏览器单文件无内核，导出入口置灰，可用系统打印「另存为 PDF」替代）。需要完全离线时执行 `npm run vendor`，并用 local 模式（vendor 资源需 http 托管）。
-- **Linux 运行依赖**：GTK3 与 WebKit2GTK 由系统提供，deb / rpm 未声明为自动依赖；Debian / Ubuntu 请先安装 `libgtk-3-0` 与 `libwebkit2gtk-4.1-0`（其他发行版包名略有差异），否则应用无法启动窗口。
-- 仓库未附授权许可文件，仅限个人学习交流使用。
+- 第三方库均来自公开 CDN（jsDelivr），也可 `npm run vendor` 本地化；PDF 导出不依赖前端 JS 合成库（逐页光栅化为 JPEG，由桌面内核直通嵌入组装）。
+- **离线边界**：默认构建的拼音 / 笔顺动画按需从 CDN 加载，离线时自动降级；排版 / 打印完全离线可用，桌面版导出 PDF 亦完全离线（纯浏览器单文件无内核，导出入口置灰，可用系统打印「另存为 PDF」替代）。需要完全离线时执行 `npm run vendor` 并以 local 模式托管。
+- **Linux 运行依赖**：GTK3 与 WebKit2GTK 由系统提供，deb / rpm 未声明为自动依赖；Debian / Ubuntu 请先安装 `libgtk-3-0` 与 `libwebkit2gtk-4.1-0`（其他发行版包名略有差异），否则无法启动窗口。
+- 本项目以 [MIT](LICENSE) 协议开源。

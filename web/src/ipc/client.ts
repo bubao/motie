@@ -6,10 +6,20 @@
  *   - MockTransport：浏览器内行为（localStorage 存配置、内存文件 / 字体 / 预设），UI 先用它，行为不回退。
  *
  * createClient() 自动选择：window.__MOTIE_DESKTOP__ 存在时用 HTTP，否则 mock。
- * 契约类型来自 web/src/generated/types.ts（由 cmd/typegen 从 internal/domain 生成）。
+ * 契约类型统一来自 web/src/generated/types.ts（由 cmd/typegen 从 internal/domain +
+ * internal/api 生成）——api 层 DTO（UpdateInfo / UpdateAssets / InstallResult）不再手写。
  */
 import { EVENTS } from '../generated/types';
-import type { Config, DocumentEntry, FontEntry, FontLibrary, WorkspaceFile } from '../generated/types';
+import type {
+	Config,
+	DocumentEntry,
+	FontEntry,
+	FontLibrary,
+	InstallResult,
+	UpdateAssets,
+	UpdateInfo,
+	WorkspaceFile,
+} from '../generated/types';
 import samples from '../generated/samples.json';
 /* 契约对齐（U6）：本地模式与 Go 内核返回同一形状——config 只回偏好白名单，
  * 与 internal/api/handlers_config.go 的 domain.Config 一致。 */
@@ -20,15 +30,6 @@ import { MOCK_STATE_KEY } from '../core/backup.js';
 export interface EventPayload {
 	event: string;
 	data: any;
-}
-
-/* /api/update/latest 响应（检查更新）。 */
-export interface UpdateInfo {
-	current: string;
-	latest: string;
-	url?: string;
-	published_at?: string;
-	newer: boolean;
 }
 
 export type Unsubscribe = () => void;
@@ -197,11 +198,39 @@ export class MockTransport implements Transport {
 	/* 最近一次导出的页数（buildPDF 记录，供测试与调试）。 */
 	pdfPages = 0;
 
+	/* 检查更新响应：默认「当前即最新、无可安装资产」，与真实 Updater 无 Release 时一致。
+	 * 测试可经 setUpdateInfo 改写，驱动 install 的资产 / 版本校验分支。 */
+	private updateInfo: UpdateInfo = { current: __ZITIE_VERSION__, latest: __ZITIE_VERSION__, newer: false };
+	/* 路由故障注入表（测试用）：key = `${method} ${route}`，route 不含 query；
+	 * 命中即在路由处理时抛 ApiError，用来覆盖真实后端难以稳定复现的失败分支
+	 * （见 test/fixtures/error-paths.js 对照表）。 */
+	private faults = new Map<string, { status: number; error: string }>();
+
+	/** 设置 mock 的检查更新结果（驱动 install 的资产 / 版本校验分支）；assets 浅合并。 */
+	setUpdateInfo(info: Partial<UpdateInfo>): void {
+		this.updateInfo = Object.assign({}, this.updateInfo, info);
+		if (info.assets) {
+			this.updateInfo.assets = Object.assign({}, this.updateInfo.assets, info.assets);
+		}
+	}
+
+	/** 注入一条路由故障（status + 对外错误文案）。 */
+	injectFault(method: string, route: string, status: number, error: string): void {
+		this.faults.set(method + ' ' + route.split('?')[0], { status, error });
+	}
+
+	/** 命中故障表则抛出；route 归一化去掉 query。 */
+	private fail(method: string, path: string): void {
+		const f = this.faults.get(method + ' ' + path.split('?')[0]);
+		if (f) throw new ApiError(f.status, f.error);
+	}
+
 	resolve(_path: string): string {
 		return '';
 	}
 
 	async get<T>(path: string): Promise<T> {
+		this.fail('GET', path);
 		if (path === '/api/config') {
 			return { app: 'motie', version: '', port: 0, config: pickPrefs(this.config) } as unknown as T;
 		}
@@ -228,20 +257,23 @@ export class MockTransport implements Transport {
 		}
 		if (path.startsWith('/api/files?')) {
 			const q = new URLSearchParams(path.slice('/api/files?'.length));
-			const f = this.files.get(q.get('path') || '');
-			if (!f) throw new ApiError(404, `mock: 无此文件`);
+			const p = q.get('path') || '';
+			if (!p) throw new ApiError(400, 'missing path');
+			const f = this.files.get(p);
+			if (!f) throw new ApiError(404, '文件不存在或已被移除');
 			return { ...f } as unknown as T;
 		}
 		if (path === '/api/presets') {
 			return Object.fromEntries(this.presets) as unknown as T;
 		}
 		if (path === '/api/update/latest') {
-			return { current: __ZITIE_VERSION__, latest: __ZITIE_VERSION__, newer: false } as unknown as T;
+			return { ...this.updateInfo } as unknown as T;
 		}
 		throw new ApiError(404, `mock: unhandled GET ${path}`);
 	}
 
 	async put<T>(path: string, body: unknown): Promise<T> {
+		this.fail('PUT', path);
 		if (path === '/api/config') {
 			this.config = Object.assign({}, this.config, body) as Config;
 			this.persist();
@@ -267,6 +299,7 @@ export class MockTransport implements Transport {
 	}
 
 	async del<T>(path: string): Promise<T> {
+		this.fail('DELETE', path);
 		if (path.startsWith('/api/fonts/')) {
 			const id = decodeURIComponent(path.slice('/api/fonts/'.length));
 			const i = this.userFonts.findIndex((f) => f.entry.id === id);
@@ -284,6 +317,7 @@ export class MockTransport implements Transport {
 	}
 
 	async postMultipart<T>(path: string, form: FormData): Promise<T> {
+		this.fail('POST', path);
 		if (path === '/api/pdf/build') {
 			const name = String(form.get('filename') || '');
 			this.pdfs.push(name);
@@ -294,6 +328,7 @@ export class MockTransport implements Transport {
 	}
 
 	async postRaw<T>(path: string, body: Blob | ArrayBuffer, headers?: Record<string, string>): Promise<T> {
+		this.fail('POST', path);
 		if (path === '/api/fonts') {
 			const buf = body instanceof ArrayBuffer ? body : await (body as Blob).arrayBuffer();
 			const filename = decodeHeader((headers && headers['X-Filename']) || '');
@@ -310,6 +345,22 @@ export class MockTransport implements Transport {
 			};
 			this.userFonts.push({ entry, blob: buf });
 			return { ...entry } as unknown as T;
+		}
+		if (path === '/api/update/install') {
+			/* 与 internal/api/handlers_update.go 同序：缺参 → 无可装资产 → 版本不一致。 */
+			const req = parseJSONBody<{ version?: string }>(body);
+			if (!String(req.version || '').trim()) throw new ApiError(400, '缺少 version 参数');
+			const assets = this.updateInfo.assets;
+			if (!assets || !assets.binaryUrl) {
+				throw new ApiError(422, '该平台没有可自动安装的发布包，请前往发布页手动下载');
+			}
+			if (String(req.version) !== String(this.updateInfo.latest)) {
+				throw new ApiError(400, '版本与最新发布不一致，请重新检查更新');
+			}
+			return { installed_version: String(req.version), need_restart: true } as unknown as T;
+		}
+		if (path === '/api/update/restart') {
+			return { ok: 'true' } as unknown as T;
 		}
 		if (path === '/api/fonts/rename') {
 			const req = parseJSONBody<{ id?: string; name?: string }>(body);
@@ -359,8 +410,9 @@ export class MockTransport implements Transport {
 		}
 		if (path === '/api/library/delete') {
 			const req = parseJSONBody<{ id?: number }>(body);
+			if (Number(req.id) <= 0) throw new ApiError(400, 'id is required');
 			const idx = this.documents.findIndex(function (d) { return d.id === Number(req.id); });
-			if (idx < 0) throw new ApiError(404, 'mock: document not found');
+			if (idx < 0) throw new ApiError(404, 'document not found');
 			const doc = this.documents[idx];
 			this.files.delete(doc.path);
 			this.recent = this.recent.filter(function (p) { return p !== doc.path; });
@@ -501,6 +553,10 @@ export interface MotieClient {
 	renamePreset(oldName: string, newName: string): Promise<void>;
 	/** 检查 GitHub Releases 是否有新版本（仅桌面端）。 */
 	checkUpdate(): Promise<UpdateInfo>;
+	/** 下载并就地安装指定版本（仅桌面端；version 须等于 latest）。 */
+	installUpdate(version: string): Promise<InstallResult>;
+	/** 重开应用使新版本生效（会关闭当前窗口/进程）。 */
+	restartUpdate(): Promise<void>;
 	subscribe(handler: (payload: EventPayload) => void): Unsubscribe;
 }
 
@@ -632,6 +688,20 @@ class Client implements MotieClient {
 
 	async checkUpdate(): Promise<UpdateInfo> {
 		return this.transport.get<UpdateInfo>('/api/update/latest');
+	}
+
+	async installUpdate(version: string): Promise<InstallResult> {
+		return this.transport.postRaw<InstallResult>(
+			'/api/update/install',
+			JSON.stringify({ version }),
+			{ 'Content-Type': 'application/json' },
+		);
+	}
+
+	async restartUpdate(): Promise<void> {
+		await this.transport.postRaw('/api/update/restart', JSON.stringify({}), {
+			'Content-Type': 'application/json',
+		});
 	}
 
 	subscribe(handler: (payload: EventPayload) => void): Unsubscribe {

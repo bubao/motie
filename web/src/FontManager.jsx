@@ -13,6 +13,12 @@ import { pushToast, setField, setFontSource, store } from './store.js';
 import { FontStore, Font, loadLocalBuffer, sanitizeFontURL, FONT_WEIGHT_NUM } from './core/index.js';
 import { sharedClient } from './ipc/client.ts';
 import { OpIcon } from './OpIcon.jsx';
+import { FontUrlField } from './FontUrlField.jsx';
+import { FontRow } from './FontRow.jsx';
+import { FontCurrent } from './FontCurrent.jsx';
+import { FontPreviewInput } from './FontPreviewInput.jsx';
+import { SystemFontSelect } from './SystemFontSelect.jsx';
+import { LocalFontControls } from './LocalFontControls.jsx';
 
 const FONT_EXT_RE = /\.(ttf|otf|woff2?)$/i;
 const MAX_FONT_SIZE = 20 * 1024 * 1024;
@@ -29,12 +35,6 @@ function parseTags(text) {
 		.map(function (t) { return t.slice(0, FONT_TAG_LIMITS.per); });
 }
 
-function formatSize(bytes) {
-	var n = Number(bytes) || 0;
-	if (n < 1024) return n + ' B';
-	if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-	return (n / 1024 / 1024).toFixed(1) + ' MB';
-}
 
 function makeId() {
 	return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -173,6 +173,8 @@ export function FontManager() {
 	}, [config.FontSource]);
 
 	function applyUrl() {
+		/* 忙态守卫：验证字体是异步加载，连点会重复 Font.use 与重复 toast */
+		if (busy) return;
 		var clean = sanitizeFontURL(urlValue);
 		if (urlValue.trim() && !clean) {
 			setHint('字体地址无效：仅支持 http(s) 字体或相对路径。');
@@ -182,6 +184,7 @@ export function FontManager() {
 			resetDefault();
 			return;
 		}
+		setBusy(true);
 		setHint('正在验证字体…');
 		Font.use({ type: 'url', url: clean }, { weight: config.FontWeight }).then(function (ok) {
 			if (ok) {
@@ -201,7 +204,7 @@ export function FontManager() {
 			restoreCurrent();
 			setHint('字体加载失败：地址无效或文件不可达。');
 			dispatch(pushToast({ type: 'error', text: '字体加载失败：地址无效或文件不可达。' }));
-		});
+		}).finally(function () { setBusy(false); });
 	}
 	/* ref 只在 effect 中赋值，避免渲染期产生副作用 */
 	useEffect(function () { applyUrlRef.current = applyUrl; });
@@ -216,6 +219,8 @@ export function FontManager() {
 	/* 系统字体（桌面扫描结果）：CSS 层直接生效 */
 	function applySystem(name) {
 		if (!name || busy) return;
+		/* 此前只检查 busy 从不置位，守卫形同虚设；这里补齐置位/复位 */
+		setBusy(true);
 		Font.use({ type: 'system', name: name }, { weight: config.FontWeight }).then(function (ok) {
 			if (ok) {
 				dispatch(setFontSource({ type: 'system', name: name }));
@@ -227,7 +232,7 @@ export function FontManager() {
 		}).catch(function () {
 			restoreCurrent();
 			dispatch(pushToast({ type: 'error', text: '系统字体「' + name + '」加载失败，已回退。' }));
-		});
+		}).finally(function () { setBusy(false); });
 	}
 
 	function onImport(e) {
@@ -481,260 +486,85 @@ export function FontManager() {
 		<section className="rp-group">
 			<h3 className="rp-group-title">字体管理</h3>
 
-			<div className="rp-field">
-				<label htmlFor="currentFont">当前字体</label>
-				<p className="rp-font-current" id="currentFont">
-					<span className="rp-font-current-name">{currentName()}</span>
-					<span className="rp-font-current-tag">{currentTag()}</span>
-				</p>
-				{current.type !== 'default' && (
-					<div className="rp-actions">
-						<button type="button" className="rp-btn" onClick={resetDefault}>恢复默认字体</button>
-					</div>
-				)}
-			</div>
+			<FontCurrent
+				name={currentName()}
+				tag={currentTag()}
+				isDefault={current.type === 'default'}
+				onReset={resetDefault}
+			/>
 
-			<div className="rp-field">
-				<label htmlFor="previewText">预览字样</label>
-				<input
-					id="previewText"
-					className="rp-input rp-font-preview-input"
-					style={{ fontFamily: previewFontStack(), fontWeight: FONT_WEIGHT_NUM[config.FontWeight] || 400 }}
-					maxLength={40}
-					placeholder="天地玄黄，宇宙洪荒"
-					value={config.PreviewText}
-					onChange={onPreviewText}
-				/>
-				<p className="rp-hint-note">字样同步用于下方字体预览；留空显示「永」。</p>
-			</div>
+			<FontPreviewInput
+				value={config.PreviewText}
+				family={previewFontStack()}
+				weight={FONT_WEIGHT_NUM[config.FontWeight] || 400}
+				onChange={function (v) { onPreviewText({ target: { value: v } }); }}
+			/>
 
 			{online && (
-				<div className="rp-field">
-					<label htmlFor="systemFont">系统字体</label>
-					<div className="rp-row">
-					<select
-						id="systemFont"
-						className="rp-input"
-						value={systemSel}
-						onChange={function (e) { setSystemSel(e.target.value); }}
-					>
-						<option value="">选择系统字体…</option>
-						{systemFonts.map(function (f) {
-							return <option key={f.name} value={f.name}>{f.name}</option>;
-						})}
-					</select>
-					<button
-						type="button"
-						className="rp-btn rp-btn-primary"
-						disabled={busy || !systemSel}
-						onClick={function () { if (systemSel) applySystem(systemSel); }}
-					>
-						应用
-					</button>
-					</div>
-					<p className="rp-hint-note">来自 macOS 系统字体扫描（仅名称）；屏幕 / 打印 / PDF 同源生效。</p>
-				</div>
+				<SystemFontSelect
+					fonts={systemFonts}
+					value={systemSel}
+					busy={busy}
+					onChange={setSystemSel}
+					onApply={applySystem}
+				/>
 			)}
 
 			{ready || online ? (
 				<div className="rp-field">
 					<label>本地字体</label>
-				<div className="rp-actions">
-					{/* file input 必须被“真实点击”才能打开选择器：脚本 click() 与 label[htmlFor]
-					    转发都会被 Chromium / WKWebView 当作非用户手势拦掉。故把透明 input
-					    绝对定位铺满整个按钮：用户点到哪里都直接点在 input 本身上。 */}
-					<label
-						className={'rp-btn rp-file-btn' + (busy ? ' is-busy' : '')}
-						style={{ position: 'relative' }}
-					>
-						{importing ? <><span className="rp-spinner" aria-hidden="true" />导入中 {importing}…</> : '导入字体'}
-						<input
-							type="file"
-							accept=".ttf,.otf,.woff,.woff2"
-							multiple
-							disabled={busy}
-							style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, opacity: 0, cursor: 'pointer', border: 0 }}
-							onChange={onImport}
-						/>
-					</label>
-				</div>
-					<p className="rp-hint-note">请仅导入您有权使用的字体（个人练习 / 教学 / 已获授权）。</p>
-					<div className="rp-font-controls">
-						<input
-							id="fontSearch"
-							className="rp-input"
-							aria-label="搜索字体名"
-							placeholder="搜索字体名…"
-							value={searchValue}
-							onChange={function (e) { setSearchValue(e.target.value); }}
-						/>
-						<select
-							id="fontSort"
-							className="rp-input rp-font-sort"
-							aria-label="排序方式"
-							value={sortBy}
-							onChange={function (e) { setSortBy(e.target.value); }}
-						>
-							<option value="user">按导入顺序</option>
-							<option value="name">按名称</option>
-							<option value="size">按大小</option>
-							<option value="enabled">启用优先</option>
-						</select>
-					</div>
-					{allTags.length > 0 ? (
-						<div className="rp-font-tags">
-							<button type="button" className={'rp-font-tag' + (tagFilter === null ? ' is-on' : '')} onClick={function () { setTagFilter(null); }}>全部</button>
-							{allTags.map(function (t) {
-								return (
-									<button key={t} type="button" className={'rp-font-tag' + (tagFilter === t ? ' is-on' : '')}
-										onClick={function () { setTagFilter(tagFilter === t ? null : t); }}>
-										{t}
-									</button>
-								);
-							})}
-						</div>
-					) : null}
-					{visibleFonts.length === 0 ? (
-						/* 空状态（empty-next-step）：软圆底图标 + 标题 + 说明 + 导入 CTA */
-						<div className="rp-empty-note">
-							<span className="rp-empty-mark" aria-hidden="true">
-								<svg viewBox="0 0 24 24" width="24" height="24"
-									fill="none" stroke="currentColor" strokeWidth="1.6"
-									strokeLinecap="round" strokeLinejoin="round">
-									<path d="M4 18l4.5-12 4.5 12" />
-									<path d="M6.1 14h4.8" />
-								</svg>
-							</span>
-							<p className="rp-empty-title">{fonts.length === 0 ? '尚未导入本地字体' : '没有匹配的字体'}</p>
-							<p>
-								{fonts.length === 0
-									? (online ? '导入后字体文件保存在本机应用数据目录，预览与导出均可用。' : '导入后字体文件保存在本机浏览器存储中，刷新仍可用。')
-									: '试试清除搜索或标签筛选。'}
-							</p>
-							{fonts.length === 0 && !importing ? (
-								<label className="rp-btn rp-btn-primary rp-btn-sm" style={{ position: 'relative', marginTop: '12px' }}>
-									导入第一个字体
-									<input
-										type="file"
-										accept=".ttf,.otf,.woff,.woff2"
-										multiple
-										style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, opacity: 0, cursor: 'pointer', border: 0 }}
-										onChange={onImport}
-									/>
-								</label>
-							) : null}
-						</div>
-					) : (
-						<ul className="rp-font-list">
-							{visibleFonts.map(function (f) {
-								var isActive = current.type === 'local' && current.id === f.id;
-								return (
-									<li key={f.id} className={'rp-font-item' + (f.disabled ? ' is-disabled' : '') + (isActive ? ' is-active' : '')}>
-										<span className="rp-font-preview" style={{ fontFamily: "'ziti-prev-" + f.id + "'" }}>
-											{config.PreviewText || '永'}
-										</span>
-										<span className="rp-font-info">
-											<span className="rp-font-name">{f.name}</span>
-											<span className="rp-font-meta">{formatSize(f.size)}{f.disabled ? ' · 已停用' : ''}</span>
-											{(f.tags || []).length > 0 ? (
-												<span className="rp-font-tags rp-font-tags-line">
-													{(f.tags || []).map(function (t) {
-														return <span key={t} className="rp-font-tag is-static">{t}</span>;
-													})}
-												</span>
-											) : null}
-										</span>
-										{tagEditingId === f.id ? (
-											<span className="rp-font-ops">
-												<input
-													id={'font-tags-' + f.id}
-													className="rp-input"
-													autoFocus
-													placeholder="标签，逗号或空格分隔"
-													value={tagValue}
-													onChange={function (e) { setTagValue(e.target.value); }}
-													onKeyDown={function (e) {
-													if (e.key === 'Enter') { e.preventDefault(); commitTag(f); }
-													else if (e.key === 'Escape') { e.preventDefault(); setTagEditingId(null); }
-													}}
-												/>
-												<button type="button" className="rp-btn" onClick={function () { commitTag(f); }}>确定</button>
-												<button type="button" className="rp-btn" onClick={function () { setTagEditingId(null); }}>取消</button>
-											</span>
-										) : renamingId === f.id ? (
-											<span className="rp-font-ops">
-												<input
-													id={'font-name-' + f.id}
-													className="rp-input"
-													autoFocus
-													maxLength={MAX_NAME}
-													value={renameValue}
-													onChange={function (e) { setRenameValue(e.target.value); }}
-													onKeyDown={function (e) {
-													if (e.key === 'Enter') { e.preventDefault(); commitRename(f); }
-													else if (e.key === 'Escape') { e.preventDefault(); setRenamingId(null); }
-													}}
-												/>
-												<button type="button" className="rp-btn" onClick={function () { commitRename(f); }}>确定</button>
-												<button type="button" className="rp-btn" onClick={function () { setRenamingId(null); }}>取消</button>
-											</span>
-										) : deletingId === f.id ? (
-											<div className="rp-confirm-bar" role="group" aria-label={'确认删除字体 ' + f.name}>
-												<span className="rp-confirm-text rp-docs-warn">删除字体「{f.name}」后不可恢复（二进制一并移除）。</span>
-												<div className="rp-confirm-actions">
-													<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" autoFocus disabled={busy}
-														onClick={function () { removeFont(f); }}>确认删除</button>
-													<button type="button" className="rp-btn rp-btn-sm" disabled={busy}
-														onClick={function () { setDeletingId(null); }}>取消</button>
-												</div>
-											</div>
-										) : (
-											<span className="rp-font-ops">
-												<button
-													type="button"
-													className="rp-btn"
-													disabled={isActive || busy || f.disabled}
-													onClick={function () { applyLocal(f); }}
-												>
-													{isActive ? '使用中' : '应用'}
-												</button>
-													<button type="button" className="rp-icon-btn" aria-label={'重命名「' + f.name + '」'}
-														title={'重命名「' + f.name + '」'}
-														onClick={function () { startRename(f); }}>
-														<OpIcon d={<><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z" /><path d="M14 7l3 3" /></>} />
-													</button>
-													<button type="button" className="rp-icon-btn" aria-label={'编辑「' + f.name + '」的标签'}
-														title={'编辑分类标签（最多 ' + FONT_TAG_LIMITS.total + ' 个）'}
-														onClick={function () { setTagEditingId(f.id); setTagValue((f.tags || []).join('，')); }}>
-														<OpIcon d={<><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" /><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none" /></>} />
-													</button>
-													{isHttp && !online && (
-														<button type="button" className="rp-icon-btn" aria-label={'发布「' + f.name + '」'}
-															disabled={busy || f.disabled}
-															title="发布到服务字体目录，Kindle 版刷新后可获取"
-															onClick={function () { publishFont(f); }}>
-															<OpIcon d={<><path d="M12 3v12" /><path d="M7 8l5-5 5 5" /><path d="M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" /></>} />
-														</button>
-													)}
-													{!online && (
-														<button type="button" className="rp-icon-btn" aria-label={f.disabled ? ('启用「' + f.name + '」') : ('停用「' + f.name + '」')}
-															title={f.disabled ? ('启用「' + f.name + '」') : ('停用「' + f.name + '」')}
-															onClick={function () { toggleEnabled(f); }}>
-															{f.disabled
-																? <OpIcon d={<path d="M7 5l12 7-12 7z" />} />
-																: <OpIcon d={<><rect x="6.5" y="5" width="3.6" height="14" rx="1.4" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.4" /></>} />}
-														</button>
-													)}
-														<button type="button" className="rp-icon-btn" aria-label={'删除「' + f.name + '」'}
-															title={'删除「' + f.name + '」（不可恢复，需确认）'}
-															onClick={function () { setDeletingId(f.id); }}>
-															<OpIcon d={<><path d="M3 6h18" /><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></>} />
-														</button>
-											</span>
-										)}
-									</li>
-								);
-							})}
+					<LocalFontControls
+						busy={busy}
+						importing={importing}
+						searchValue={searchValue}
+						sortBy={sortBy}
+						allTags={allTags}
+						tagFilter={tagFilter}
+						fontsEmpty={visibleFonts.length === 0 ? (fonts.length === 0 ? 'none' : 'nomatch') : null}
+						online={online}
+						onImport={onImport}
+						onSearch={setSearchValue}
+						onSort={setSortBy}
+						onTagPick={setTagFilter}
+					/>
+
+					{visibleFonts.length === 0 ? null : (
+					<ul className="rp-font-list">
+					{visibleFonts.map(function (f) {
+						var isActive = current.type === 'local' && current.id === f.id;
+						return (
+							<FontRow
+								key={f.id}
+								f={f}
+								isActive={isActive}
+								previewText={config.PreviewText}
+								maxName={MAX_NAME}
+								tagLimit={FONT_TAG_LIMITS.total}
+								isHttp={isHttp}
+								online={online}
+								busy={busy}
+								tagEditing={tagEditingId === f.id}
+								renaming={renamingId === f.id}
+								deleting={deletingId === f.id}
+								onApply={function () { applyLocal(f); }}
+								onStartTagEdit={function (d) { setTagEditingId(d.id); setTagValue((d.tags || []).join('，')); }}
+								onPublish={function () { publishFont(f); }}
+								onToggleEnabled={function () { toggleEnabled(f); }}
+								onStartRename={function () { startRename(f); }}
+								onCommitRename={function () { commitRename(f); }}
+								onCancelRename={function () { setRenamingId(null); }}
+								renameValue={renameValue}
+								onRenameChange={setRenameValue}
+								onCommitTag={function () { commitTag(f); }}
+								onCancelTag={function () { setTagEditingId(null); }}
+								tagValue={tagValue}
+								onTagChange={setTagValue}
+								onStartDelete={function () { setDeletingId(f.id); }}
+								onConfirmDelete={function () { removeFont(f); }}
+								onCancelDelete={function () { setDeletingId(null); }}
+							/>
+						);
+					})}
 						</ul>
 					)}
 				</div>
@@ -745,21 +575,15 @@ export function FontManager() {
 				</div>
 			)}
 
-			<div className="rp-field">
-				<label htmlFor="fontURL">网络字体地址（可选）</label>
-				<input
-					id="fontURL"
-					className="rp-input"
-					value={urlValue}
-					placeholder="https://…/kaiti.woff2"
-					onChange={function (e) { setUrlValue(e.target.value); }}
-				/>
-				<div className="rp-actions">
-					<button type="button" className="rp-btn rp-btn-primary" onClick={applyUrl}>应用字体</button>
-					<button type="button" className="rp-btn" onClick={resetDefault}>恢复默认</button>
-				</div>
-				{hint && <p className="rp-hint-note">{hint}</p>}
-			</div>
+			<FontUrlField
+				value={urlValue}
+				hint={hint}
+				busy={busy}
+				onChange={setUrlValue}
+				onApply={applyUrl}
+				onReset={resetDefault}
+			/>
+
 		</section>
 	);
 }

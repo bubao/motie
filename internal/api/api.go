@@ -156,6 +156,7 @@ type Server struct {
 	mux        *http.ServeMux
 	port       int
 	onShutdown func()
+	installer  *Installer
 	// cfgMu 串行化配置的读-改-写（handleConfigPut），避免并发 patch 相互覆盖。
 	cfgMu sync.Mutex
 }
@@ -164,7 +165,7 @@ func New(deps Deps) *Server {
 	if deps.Bus == nil {
 		deps.Bus = NewBus()
 	}
-	s := &Server{deps: deps}
+	s := &Server{deps: deps, installer: newInstaller()}
 	s.register()
 	return s
 }
@@ -185,6 +186,8 @@ func (s *Server) register() {
 	s.mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	s.mux.HandleFunc("PUT /api/config", s.handleConfigPut)
 	s.mux.HandleFunc("GET /api/update/latest", s.handleUpdateLatest)
+	s.mux.HandleFunc("POST /api/update/install", s.handleUpdateInstall)
+	s.mux.HandleFunc("POST /api/update/restart", s.handleUpdateRestart)
 	s.mux.HandleFunc("POST /api/shutdown", s.handleShutdown)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 

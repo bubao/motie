@@ -25,13 +25,14 @@ func (s *Server) handleFilesGet(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := s.deps.Files.Read(p)
 	if err != nil {
-		status := http.StatusInternalServerError
+		/* 对外只给固定文案：os 错误文本可能带绝对路径等内部细节 */
+		status, msg := http.StatusInternalServerError, "读取文件失败"
 		if os.IsNotExist(err) {
-			status = http.StatusNotFound
+			status, msg = http.StatusNotFound, "文件不存在或已被移除"
 		} else if errors.Is(err, files.ErrUnsafePath) {
-			status = http.StatusBadRequest
+			status, msg = http.StatusBadRequest, "路径非法"
 		}
-		writeJSON(w, status, map[string]string{"error": err.Error()})
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 	writeJSON(w, http.StatusOK, f)
@@ -54,11 +55,12 @@ func (s *Server) handleFilesPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deps.Files.Write(f); err != nil {
-		status := http.StatusInternalServerError
+		/* 同上：固定文案，避免把磁盘 / 权限细节泄进前端 toast */
+		status, msg := http.StatusInternalServerError, "保存文件失败"
 		if errors.Is(err, files.ErrUnsafePath) {
-			status = http.StatusBadRequest
+			status, msg = http.StatusBadRequest, "路径非法"
 		}
-		writeJSON(w, status, map[string]string{"error": err.Error()})
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 	if s.deps.Bus != nil {

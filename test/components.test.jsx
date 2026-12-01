@@ -122,6 +122,9 @@ beforeEach(function () {
 		sc.transport.documents.length = 0;
 		sc.transport.recent.length = 0;
 		sc.transport.files.clear();
+		/* 更新检查基线（无新版本、无资产）与故障注入表按用例复位 */
+		sc.transport.updateInfo = { current: '0.0.0', latest: '0.0.0', newer: false };
+		sc.transport.faults.clear();
 	}
 	try { window.localStorage.removeItem('zitie.fonts'); } catch (e) { /* 忽略 */ }
 	try { window.localStorage.removeItem('zitie.presets'); } catch (e) { /* 忽略 */ }
@@ -899,6 +902,26 @@ describe('Preview', function () {
 				act(function () { store.dispatch(setContent(v)); });
 			}
 			expect(store.getState().config.history.past.length).toBe(100);
+		});
+
+		it('undo/redo：连续编辑合并（coalesce）——同字段快速改动只入一步历史', function () {
+			var before = store.getState().config.BlankRowEvery;
+			act(function () {
+				store.dispatch(setField({ key: 'BlankRowEvery', value: before + 2 }, { coalesce: true }));
+				store.dispatch(setField({ key: 'BlankRowEvery', value: before + 3 }, { coalesce: true }));
+				store.dispatch(setField({ key: 'BlankRowEvery', value: before + 5 }, { coalesce: true }));
+			});
+			expect(store.getState().config.BlankRowEvery).toBe(before + 5);
+			/* 拖滑杆 / 逐键输入场景下一次手势只应产生一条撤销记录 */
+			expect(store.getState().config.history.past.length).toBe(1);
+			expect(undoContent()).toBe(true);
+			expect(store.getState().config.BlankRowEvery).toBe(before);
+			/* 未开启 coalesce 的改动仍逐步入栈（既有语义不变） */
+			act(function () { store.dispatch(setField({ key: 'BlankRowEvery', value: before + 1 })); });
+			act(function () { store.dispatch(setField({ key: 'BlankRowEvery', value: before + 2 })); });
+			expect(store.getState().config.history.past.length).toBe(2);
+			expect(undoContent()).toBe(true);
+			expect(store.getState().config.BlankRowEvery).toBe(before + 1);
 		});
 
 		it('undo/redo：切换类型后 Ctrl+Z 整体回退 Mode / 版式 / 内容（P0-2）', function () {
@@ -2036,6 +2059,29 @@ describe('字帖页（M1）', function () {
 		});
 	});
 
+	it('另存为同名：搜索过滤态下仍判定同名（不静默覆盖）', async function () {
+		await sharedClient().writeFile({ path: 'workspace/甲.txt', content: '甲内容' });
+		await sharedClient().writeFile({ path: 'workspace/乙.txt', content: '乙旧内容' });
+		act(function () { store.dispatch(setContent('乙新内容')); });
+		var rendered = renderWithStore(<Panel />);
+		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
+		await waitFor(function () {
+			expect(screen.getByRole('button', { name: '另存为…' })).toBeTruthy();
+		});
+		/* 过滤到只剩「甲」；此时另存「乙.txt」，旧实现只看过滤后列表会漏判同名而直接覆盖 */
+		fireEvent.change(document.getElementById('docsSearch'), { target: { value: '甲' } });
+		await waitFor(function () {
+			expect(document.body.textContent).not.toContain('乙.txt');
+		});
+		fireEvent.click(screen.getByRole('button', { name: '另存为…' }));
+		fireEvent.change(document.getElementById('docSaveName'), { target: { value: '乙.txt' } });
+		fireEvent.click(screen.getByRole('button', { name: '保存' }));
+		expect(sharedClient().transport.files.get('workspace/乙.txt').content).toBe('乙旧内容');
+		await waitFor(function () {
+			expect(screen.getByRole('button', { name: '确认覆盖' })).toBeTruthy();
+		});
+	});
+
 	it('打开…：选择本机 txt/md 后载入内容并落盘入库', async function () {
 		var rendered = renderWithStore(<Panel />);
 		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
@@ -2116,6 +2162,45 @@ describe('字帖页（M1）', function () {
 		await waitFor(function () {
 			expect(document.body.textContent).toContain('还没有字帖');
 		});
+	});
+
+	it('打开失败：文件被移除时提示后端 404 文案且不改内容', async function () {
+		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
+		act(function () { store.dispatch(setContent('当前内容')); });
+		var rendered = renderWithStore(<div><Panel /><ToastHost /></div>);
+		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
+		await waitFor(function () {
+			expect(document.body.textContent).toContain('春晓');
+		});
+		/* 点击前移除底层文件：readFile 走 /api/files?path= 命中 404 分支 */
+		sharedClient().transport.files.delete('workspace/春晓.txt');
+		fireEvent.click(document.querySelector('.rp-docs-main'));
+		await waitFor(function () {
+			expect(document.body.textContent).toContain('打开失败：');
+			expect(document.body.textContent).toContain('文件不存在或已被移除');
+		});
+		expect(store.getState().config.Content).toBe('当前内容');
+	});
+
+	it('删除失败：后端 500 时提示且不移除文件', async function () {
+		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
+		var rendered = renderWithStore(<div><Panel /><ToastHost /></div>);
+		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
+		await waitFor(function () {
+			expect(document.body.textContent).toContain('春晓');
+		});
+		sharedClient().transport.injectFault('POST', '/api/library/delete', 500, '移除字帖失败，请重试');
+		fireEvent.click(screen.getByRole('button', { name: '删除「春晓」' }));
+		await waitFor(function () {
+			expect(screen.getByRole('button', { name: '确认删除' })).toBeTruthy();
+		});
+		fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+		await waitFor(function () {
+			expect(document.body.textContent).toContain('删除失败：');
+			expect(document.body.textContent).toContain('移除字帖失败，请重试');
+		});
+		expect(sharedClient().transport.files.has('workspace/春晓.txt')).toBe(true);
+		expect(sharedClient().transport.recent.indexOf('workspace/春晓.txt')).not.toBe(-1);
 	});
 
 	it('收藏：星标切换后该条置顶，再点取消回落', async function () {
@@ -2568,5 +2653,168 @@ describe('接入设置（更多页 · U6 端口固定）', function () {
 		expect(findExportBtn()).toBeNull();
 		act(function () { store.dispatch(setBackendMode('mock')); }); /* 还原，避免影响后续用例 */
 		rendered.unmount();
+	});
+});
+
+/* 应用内更新（doc/in-app-update-design.md §4.5）：检查 → 下载安装 → 待重启。
+ * spy 直接打在共享 client 上（组件每次 sharedClient() 拿的是同一实例）。 */
+describe('更新组（更多页 · 应用内安装）', function () {
+	afterEach(function () { vi.restoreAllMocks(); });
+
+	function openUpdatePage() {
+		renderWithStore(<Panel />);
+		fireEvent.click(screen.getByRole('button', { name: '更多' }));
+	}
+
+	function mockLatest(payload) {
+		return vi.spyOn(sharedClient(), 'checkUpdate').mockResolvedValue(payload);
+	}
+
+	it('有 binaryUrl：检查出新版本后可下载安装，安装成功进入待重启', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			mockLatest({
+				current: '0.0.5',
+				latest: '0.0.6',
+				newer: true,
+				url: 'https://github.com/bubao/zitie/releases/tag/v0.0.6',
+				published_at: '2026-12-01T08:00:00Z',
+				notes: '修复退出崩溃与示例卡样式。',
+				assets: {
+					binaryUrl: 'https://example.com/Motie-0.0.6-macOS-arm64.zip',
+					checksumUrl: 'https://example.com/checksums-macos.txt'
+				}
+			});
+			var installSpy = vi.spyOn(sharedClient(), 'installUpdate')
+				.mockResolvedValue({ installed_version: '0.0.6', need_restart: true });
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.6');
+			});
+			expect(document.body.textContent).toContain('修复退出崩溃与示例卡样式。');
+			fireEvent.click(screen.getByRole('button', { name: '下载并安装' }));
+			await waitFor(function () {
+				expect(installSpy).toHaveBeenCalledWith('0.0.6');
+			});
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('已安装 v0.0.6，重启后生效');
+			});
+			expect(screen.getByRole('button', { name: /立即重启/ })).toBeTruthy();
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('无 binaryUrl：不出现安装按钮，回退前往下载链接', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			mockLatest({
+				current: '0.0.5',
+				latest: '0.0.6',
+				newer: true,
+				url: 'https://github.com/bubao/zitie/releases/tag/v0.0.6',
+				assets: { manualUrl: 'https://example.com/manual-download' }
+			});
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.6');
+			});
+			expect(screen.queryByRole('button', { name: '下载并安装' })).toBeNull();
+			var link = screen.getByText('前往下载').closest('a');
+			expect(link.getAttribute('href')).toBe('https://example.com/manual-download');
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('安装失败：显示错误文案且不进入待重启', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			mockLatest({
+				current: '0.0.5',
+				latest: '0.0.6',
+				newer: true,
+				assets: { binaryUrl: 'https://example.com/motie.zip' }
+			});
+			vi.spyOn(sharedClient(), 'installUpdate').mockRejectedValue(new Error('校验和不匹配'));
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.6');
+			});
+			fireEvent.click(screen.getByRole('button', { name: '下载并安装' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('校验和不匹配');
+			});
+			expect(screen.queryByRole('button', { name: /立即重启/ })).toBeNull();
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('后端拒绝安装（422）：展示后端文案且不进入待重启', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			/* 走真实 MockTransport：先给出带 binaryUrl 的最新版本，UI 才出现安装按钮；
+			 * 安装前清空资产，install 路由即按后端语义回 422 */
+			sharedClient().transport.setUpdateInfo({
+				current: '0.0.5',
+				latest: '0.0.6',
+				newer: true,
+				assets: { binaryUrl: 'https://example.com/motie.zip' }
+			});
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.6');
+			});
+			expect(screen.getByRole('button', { name: '下载并安装' })).toBeTruthy();
+			sharedClient().transport.setUpdateInfo({ assets: { binaryUrl: '' } });
+			fireEvent.click(screen.getByRole('button', { name: '下载并安装' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('该平台没有可自动安装的发布包');
+			});
+			expect(screen.queryByRole('button', { name: /立即重启/ })).toBeNull();
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('待重启可取消倒计时；取消后仍可手动重启且只触发一次', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			mockLatest({
+				current: '0.0.5',
+				latest: '0.0.6',
+				newer: true,
+				assets: { binaryUrl: 'https://example.com/motie.zip' }
+			});
+			vi.spyOn(sharedClient(), 'installUpdate')
+				.mockResolvedValue({ installed_version: '0.0.6', need_restart: true });
+			var closeSpy = vi.spyOn(window, 'close').mockImplementation(function () {});
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.6');
+			});
+			fireEvent.click(screen.getByRole('button', { name: '下载并安装' }));
+			await waitFor(function () {
+				expect(screen.getByRole('button', { name: /立即重启/ })).toBeTruthy();
+			});
+			fireEvent.click(screen.getByRole('button', { name: '取消重启' }));
+			expect(screen.queryByRole('button', { name: '取消重启' })).toBeNull();
+			expect(screen.getByRole('button', { name: '立即重启' })).toBeTruthy();
+			var restartSpy = vi.spyOn(sharedClient(), 'restartUpdate').mockResolvedValue(undefined);
+			fireEvent.click(screen.getByRole('button', { name: '立即重启' }));
+			await waitFor(function () {
+				expect(restartSpy).toHaveBeenCalledTimes(1);
+			});
+			expect(closeSpy).toHaveBeenCalled();
+			closeSpy.mockRestore();
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
 	});
 });

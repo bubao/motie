@@ -31,7 +31,8 @@ export function SchemaRange({ schemaKey, display, max, disabled, ['aria-valuetex
 				value={value}
 				disabled={disabled}
 				aria-valuetext={ariaValueText != null ? ariaValueText : display}
-				onChange={function (e) { dispatch(setField({ key: schemaKey, value: Number(e.target.value) })); }}
+				/* 拖拽连续变化：合并为一步撤销（见 store.setField 的 coalesce 语义） */
+				onChange={function (e) { dispatch(setField({ key: schemaKey, value: Number(e.target.value) }, { coalesce: true })); }}
 			/>
 			<output>{display}</output>
 		</div>
@@ -56,7 +57,7 @@ export function SchemaPercentRange({ schemaKey, disabled, ['aria-valuetext']: ar
 				value={percent}
 				disabled={disabled}
 				aria-valuetext={ariaValueText != null ? ariaValueText : (percent + '%')}
-				onChange={function (e) { dispatch(setField({ key: schemaKey, value: Number(e.target.value) / 100 })); }}
+				onChange={function (e) { dispatch(setField({ key: schemaKey, value: Number(e.target.value) / 100 }, { coalesce: true })); }}
 			/>
 			<output>{percent}%</output>
 		</div>
