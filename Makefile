@@ -4,7 +4,7 @@
 
 .PHONY: all help check-env \
         build build-frontend build-frontend-force test test-backend test-frontend \
-        lint fmt generate check-contract \
+        lint fmt fmt-check generate check-contract package-contract \
         run dist clean version ci release release-commit release-check \
         gen-assets gen-resources gen-windows-resources gen-linux-icons swift-ui \
         package app app-macos app-windows app-linux \
@@ -62,8 +62,10 @@ help:
 	@echo "    make test-frontend    仅前端测试"
 	@echo "    make lint             Go 静态检查（go vet）"
 	@echo "    make fmt              格式化 Go 代码（gofmt -l -w）"
+	@echo "    make fmt-check        只读格式检查（CI 用，未通过则报错）"
 	@echo "    make generate         生成前后端契约（typegen）"
 	@echo "    make check-contract   校验契约无漂移"
+	@echo "    make package-contract 打包前置契约：generate + check-contract"
 	@echo ""
 	@echo "  $(GREEN)[打包发版]$(RESET)"
 	@echo "    make gen-assets       仅生成品牌资产（appicon.png / app.ico / app.manifest）"
@@ -142,6 +144,12 @@ test-frontend: build-frontend
 	@echo "$(BLUE)[INFO]$(RESET) 前端测试（node 脚本 + vitest）..."
 	@npm test
 
+# macOS 壳「关窗过度释放」回归守护：仅本机 macOS 可跑（依赖 swiftc/AppKit），
+# 不挂进 ci。用法：make shell-crash-regression [ROUNDS=40]
+shell-crash-regression:
+	@echo "$(BLUE)[INFO]$(RESET) macOS 壳关窗回归守护..."
+	@scripts/macos-shell-crash-regression.sh "$(ROUNDS:-40)"
+
 lint:
 	@echo "$(BLUE)[INFO]$(RESET) go vet ./...（另含三平台交叉 vet）..."
 	@go vet ./...
@@ -151,11 +159,19 @@ lint:
 fmt:
 	@gofmt -l -w .
 
+# 只读格式检查（CI 用）：列出的文件需先 gofmt
+fmt-check:
+	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "$(RED)[ERROR]$(RESET) 以下文件未按 gofmt 格式化："; echo "$$out"; exit 1; fi
+
 generate:
 	@go run ./cmd/typegen
 
 check-contract:
 	@go run ./cmd/typegen -check
+
+# 打包前置契约（对齐 slidev 的 package-contract）：先重新生成类型镜像再只读校验，
+# 任一失败即中止打包——防止跳过 generate 直接打包导致 embed 产物与 Go struct 漂移。
+package-contract: generate check-contract
 
 # -----------------------------------------------------------------------------
 # 打包资源
@@ -193,20 +209,20 @@ native-windows:
 
 # 打包主干由 cmd/packager 承载（版本注入键集合见 internal/buildinfo）；
 # 前置 build-frontend-force 全新全量编译后再复用，保证 embed 与分发包同源。
-package: check-env build-frontend-force generate gen-assets
+package: check-env build-frontend-force gen-assets package-contract
 	@go run ./cmd/packager --target=all --skip-frontend
 
-app-macos: check-env build-frontend-force generate gen-assets
+app-macos: check-env build-frontend-force gen-assets package-contract
 	@go run ./cmd/packager --target=macos --skip-frontend
 
-app-windows: check-env build-frontend-force generate gen-assets
+app-windows: check-env build-frontend-force gen-assets package-contract
 	@go run ./cmd/packager --target=windows --skip-frontend
 
-app-linux: check-env build-frontend-force generate gen-resources
+app-linux: check-env build-frontend-force gen-resources package-contract
 	@go run ./cmd/packager --target=linux --skip-frontend
 
 # 本机调试 .app：跳过 DMG / zip / 公证，直接产出 dist-desktop/Motie.app
-app: check-env build-frontend generate gen-assets
+app: check-env build-frontend gen-assets package-contract
 	@go run ./cmd/packager --target=macos --debug --skip-frontend
 
 goreleaser-snapshot: check-env build-frontend generate
@@ -252,7 +268,7 @@ dist: check-env build-frontend gen-resources
 version:
 	@echo "$(VERSION)"
 
-ci: fmt lint check-contract test-backend test-frontend build
+ci: fmt-check lint check-contract test-backend test-frontend build
 
 release-check: ci goreleaser-snapshot
 

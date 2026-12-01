@@ -13,8 +13,46 @@
 
 ## [Unreleased]
 
+（暂无待发布变更。）
+
+## [v0.0.5] - 2026-12-01
+
+### 新增
+
+- macOS 应用菜单补充「隐藏其他（⌥⌘H）」与「全部显示」两项系统标准条目（已实测菜单
+  结构与快捷键修饰键正确），与其他原生应用行为一致。
+- macOS 应用菜单补充完整「编辑」菜单（撤销 / 重做 / 剪切 / 复制 / 粘贴 / 全选）：
+  自定义 mainMenu 后 AppKit 不再自动补编辑菜单，显式声明以保证字帖文本框内的编辑
+  快捷键可用（已实测菜单项与键位）。
+
+### 变更
+
+- 新增 macOS 壳关窗回归守护：`scripts/macos-shell-crash-regression.sh` 与
+  `make shell-crash-regression`。脚本在临时副本中注入自测循环（仅 `MOTIE_SELFTEST=1`
+  生效，不改动发布源码），反复执行「创建窗口 → performClose」，断言每次关闭都被
+  拦截为隐藏而非销毁，并在 `NSZombieEnabled` 下运行以即时暴露过度释放类缺陷；
+  正向（40 轮全过）与反向（把 windowShouldClose 改为 return true 模拟回归，正确失败）
+  均已实测。
+- 打包链路新增 `make package-contract` 前置（`generate` + `check-contract`），并挂到
+  `package` / `app-macos` / `app-windows` / `app-linux` / `app` 目标：契约校验不过即中止
+  打包，避免跳过类型生成直接打包导致 embed 产物与 Go struct 漂移（对齐 slidev 的做法）。
+- CI 的格式检查由写盘式 `fmt` 改为只读的 `fmt-check`（`gofmt -l` 列出未格式化文件即失败），
+  语义与 CI 场景匹配。
+- macOS 壳导航策略收敛（对齐 slidev）：仅拦截「用户点击激活」的非本地链接，脚本跳转与
+  页面子资源照常放行，避免远程图片 / 字体被误交给系统浏览器而加载失败；同时禁止页面
+  静默开窗（`javaScriptCanOpenWindowsAutomatically = false`，与 window.open 拦截双保险）。
+- macOS 壳窗口增加最小尺寸 720×520，贴合前端响应式断点；壳日志统一 `[motie-ui]` 前缀并
+  同步写 stderr，便于无终端场景排查。
+
 ### 修复
 
+- 修复 macOS 壳「关闭窗口 / 退出时崩溃」（系统弹窗「墨帖意外退出」，崩溃报告为
+  EXC_BAD_ACCESS / SIGSEGV、autorelease drain 中 `objc_release` 读野指针 0x20）：
+  原实现让窗口真正 `close()`，而 `NSWindow` 默认 `isReleasedWhenClosed = true`，
+  close() 时 AppKit 会额外释放一次，壳又在 `windows` 数组中持有强引用、稍后再次释放，
+  计数失衡形成过度释放（实测反复开关窗口必现，被释放对象为 `NSWindow`）。
+  现与 slidev 一致地拦截关闭：`windowShouldClose` 中 `orderOut` 隐藏并返回 false，
+  窗口与 WKWebView 实例保留、应用常驻，重开时直接显示（压力脚本 40 次关闭零崩溃）。
 - macOS 壳（WKWebView）下「内容」页示例卡片的长预览文字会撑出卡片与面板、溢出到窗口：
   示例卡是 `<button>` + column flex，WebKit 的按钮 UA 样式让子项按内容定宽而非拉伸到卡片宽度
   （Chrome 恰好不触发，故只在 app 端可见）。补 `align-items: stretch` 与 `min-width: 0`
@@ -162,7 +200,8 @@
   双包 ldflags 注入、发版向导与 DMG / NSIS / AppImage 分发链（详见 `doc/desktop-architecture.md`）；
 - CI：Node 24、GoReleaser before hooks 补 `npm ci`、embed 占位产物保留。
 
-[Unreleased]: https://github.com/bubao/motie/compare/v0.0.4...HEAD
+[Unreleased]: https://github.com/bubao/motie/compare/v0.0.5...HEAD
+[v0.0.5]: https://github.com/bubao/motie/compare/v0.0.4...v0.0.5
 [v0.0.4]: https://github.com/bubao/motie/compare/v0.0.3...v0.0.4
 [v0.0.3]: https://github.com/bubao/motie/compare/v0.0.2...v0.0.3
 [v0.0.2]: https://github.com/bubao/motie/compare/v0.0.1...v0.0.2

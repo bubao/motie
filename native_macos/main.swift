@@ -88,10 +88,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             defer: false)
         win.title = "墨帖"
         win.center()
+        /* 下限贴合前端响应式断点（styles.css @media max-width:720px）：
+         * 再小就会触发窄屏布局，属预期缩放而非异常。 */
+        win.minSize = NSSize(width: 720, height: 520)
         win.delegate = self
 
         let config = WKWebViewConfiguration()
         config.applicationNameForUserAgent = "motie-desktop"
+        // 禁止页面静默弹窗（与 window.open 拦截双保险，防 <a target=_blank> 之外的脚本开窗）
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.userContentController.add(self, name: "motie")
 
         let view = WKWebView(frame: .zero, configuration: config)
@@ -105,11 +110,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         view.load(URLRequest(url: serverURL))
     }
 
+    /// 点红叉 / ⌘W = 隐藏窗口，而非真正关闭销毁（应用常驻）。
+    ///
+    /// 不能返回 true 让窗口走系统 close：NSWindow 默认 `isReleasedWhenClosed = true`，
+    /// close() 时 AppKit 会额外释放一次，而壳在 `windows` 数组中另持有一份强引用、
+    /// 稍后再次释放 → 过度释放（崩溃报告为 autorelease drain 中 objc_release 读野指针
+    /// 0x20 的 EXC_BAD_ACCESS / SIGSEGV，实测反复开关窗口必现）。这里拦截关闭改为
+    /// orderOut，窗口实例与 WKWebView 均保留（与 slidev 的处理一致）。
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        sender.orderOut(nil)
+        // 已无可见窗口：隐藏到托盘（服务常驻），避免留下无窗口的"活跃"应用
+        let othersVisible = windows.contains { $0 !== sender && $0.isVisible }
+        if !othersVisible {
+            NSApp.hide(nil)
+        }
+        return false
+    }
+
+    /// 兜底清理：正常关窗已被 windowShouldClose 拦截（隐藏不销毁），本方法仅在
+    /// 应用终止等强制关闭路径触发，从数组移除即可。
     func windowWillClose(_ notification: Notification) {
         if let win = notification.object as? NSWindow {
             windows.removeAll { $0 === win }
         }
-        // 关最后一个窗口：隐藏到托盘（服务常驻）；仍有其它窗口则不影响
         if windows.isEmpty {
             NSApp.hide(nil)
         }
@@ -201,12 +224,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             decisionHandler(.allow)
             return
         }
-        if isLocalURL(url) || url.scheme == "about" || url.scheme == "data" {
-            decisionHandler(.allow)
-        } else {
+        // 仅拦截「用户点击激活」的非本地链接（对齐 slidev）：脚本跳转与页面子资源
+        // （远程图片 / 字体 / 重定向）照常放行，避免被误交给系统浏览器而加载失败。
+        // file: 不允许在 WebView 内导航，但也不代开系统文件管理器。
+        if navigationAction.navigationType == .linkActivated,
+           url.scheme != "file",
+           !isLocalURL(url) {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
+            return
         }
+        decisionHandler(.allow)
     }
 
     /// window.open 拦截：交系统浏览器。
@@ -285,7 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
                 operation.run()
             }
         default:
-            NSLog("motie bridge: 未实现的 action=%@ body=%@", action, "\(body)")
+            motieLog("bridge: 未实现的 action=\(action) body=\(body)")
         }
     }
 }
@@ -307,6 +335,10 @@ extension AppDelegate {
                         keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "隐藏墨帖", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        // macOS 标准项（对齐 slidev）：⌥⌘H 隐藏其他应用、全部显示恢复
+        let hideOthersItem = appMenu.addItem(withTitle: "隐藏其他", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "全部显示", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "退出墨帖", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let fileItem = NSMenuItem(title: "文件", action: nil, keyEquivalent: "")
@@ -315,6 +347,21 @@ extension AppDelegate {
         fileItem.submenu = fileMenu
         fileMenu.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileMenu.addItem(withTitle: "新建窗口", action: #selector(AppDelegate.newWindowFromMenu), keyEquivalent: "n")
+
+        /* 编辑：自定义 NSApp.mainMenu 后 AppKit 不会自动补编辑菜单，
+         * 字帖文本框内的撤销 / 重做 / 剪切 / 复制 / 粘贴 / 全选将失去快捷键路由。
+         * 与 slidev 一致显式声明标准项。 */
+        let editItem = NSMenuItem(title: "编辑", action: nil, keyEquivalent: "")
+        mainMenu.addItem(editItem)
+        let editMenu = NSMenu(title: "编辑")
+        editItem.submenu = editMenu
+        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
         let viewItem = NSMenuItem(title: "显示", action: nil, keyEquivalent: "")
         mainMenu.addItem(viewItem)
@@ -325,6 +372,15 @@ extension AppDelegate {
     }
 
     @objc func reloadFromMenu() { loadServer() }
+}
+
+// MARK: 日志
+
+/* 统一壳日志前缀并同时写 stderr，便于无终端场景（Dock 启动）下用
+ * `log show` / 重定向排查；NSLog 亦保留一份进统一日志。 */
+func motieLog(_ message: String) {
+    FileHandle.standardError.write(Data("[motie-ui] \(message)\n".utf8))
+    NSLog("[motie-ui] %@", message)
 }
 
 // MARK: 入口
