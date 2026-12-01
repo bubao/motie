@@ -1,6 +1,6 @@
 {
   "name": "motie",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "description": "墨帖（motie）：完整版（普通浏览器，做字帖）+ 练字版（Kindle 等老式浏览器）",
   "scripts": {
