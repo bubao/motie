@@ -192,8 +192,9 @@ motie/
 
 | 测试 | 覆盖 |
 | --- | --- |
-| `cmd/typegen -check` | `internal/domain` → `types.ts` / `samples.json` 无漂移 |
+| `cmd/typegen -check` | `internal/domain` → `types.ts` / `samples.json` 无漂移；`internal/config` → `meta.json`（appName / defaultPort / bindAddr）无漂移 |
 | `test/api-contract.test.mjs` | Go 路由表 ↔ MockTransport 分支**双向**对照（新增 / 改名路由必须同步，SSE 与二进制直取显式豁免） |
+| `test/fixtures/error-paths.js` + `test/error-paths.test.jsx` | 失败分支唯一事实源（端点 × 非法输入 → 状态码 / 文案），mock 侧逐条验证；`realE2E:true` 子集由 `test/real-backend.e2e.test.mjs` 打真实 Go 内核 |
 | `test/transport-dto.test.jsx` | mock 返回的 DTO 字段覆盖 `samples.json`（Config / FontEntry / DocumentEntry / WorkspaceFile），并校验 config 恰为 `PREFS_KEYS` 白名单 |
 | `test/mock-persist.test.jsx` | 本地模式状态（配置 / 文件 / 字帖库 / 预设）跨实例存活 + 旧键迁移 |
 | `test/detect-backend.test.jsx` | 探测候选顺序、`app == "motie"` 判定、端口记忆与去重、超时上限中止与后续候选继续、手动端口读写/探针（18 例） |
@@ -203,7 +204,7 @@ motie/
 | `test/sw.e2e.test.mjs` | 真托管整个 `dist/` + headless Chrome（CDP）：mock+http(s) → 页面自动注册 `sw.js`、安装成功、激活并稳定存活；http 模式（在线内核）与 `file://` 直开 → 均不注册 |
 | `test/a11y.e2e.test.mjs` | 真托管 `dist/` + CDP 注入 axe-core：WCAG 2.1 A/AA 标签扫描明/暗 × 全部面板页 + 预设导入 / 分享二维码 / 单字放大三浮层，critical/serious 与违规总数均要求为 0 |
 
-已知修正：`domain.Config.FontURL` 的 JSON tag 由 `FontURL` 改为 `fontURL`，与 `web/src/core/config.js` 的 ConfigSchema / PREFS_KEYS / localStorage 键名统一（此前 HTTP 模式 GET 回填会丢字体地址）。
+已知修正：`domain.Config.FontURL` 的 JSON tag 由 `FontURL` 改为 `fontURL`，与 `web/src/core/config.js` 的 ConfigSchema / PREFS_KEYS / localStorage 键名统一（此前 HTTP 模式 GET 回填会丢字体地址）。2026-12-03 起 `ResourceMode` 从 Go 契约中移除（Go 侧无消费者、三处语义不一致）：它是构建期注入 + 本地偏好，只留在前端 `ConfigSchema` / `DEFAULTS` / localStorage，不进 `PREFS_KEYS`，HTTP 模式回填时按「未提供则保留本地值」处理。
 
 ### 9.4 能力矩阵
 
@@ -233,8 +234,8 @@ motie/
 0. ✅ **抽象与契约**（已完成）：`config / files / fonts / pdf` 接口与 DTO；`ipc/client.ts` + MockTransport。
 1. ✅ **Go 内核 + mac 壳 MVP**（已完成）：本地 HTTP + 同源校验 + 静态托管 + config 落盘 + txt 读写 + PDF 组装导出；Swift WKWebView 壳可用（含托盘 / Dock 重开与原生打印桥），未装 swiftc 时回退 Chromium `--app`。
 2. ✅ **桌面能力补齐**（已完成）：系统字体扫描 + 用户字体库（JSON 索引）；版式预设；最近文件。
-3. 🚧 **Windows / Linux 原生壳**：两平台当前一律走 Chromium 系 `--app` 回退（desktop_windows.go / desktop_linux.go），Go 侧挂载点为同目录 `motie-shell.exe` / `motie-shell`；两平台壳源码已备（`native_windows/motie-shell.cs`、`native_linux/motie-shell.c`），但无法在本机（macOS）编译 / 运行验证，首次目标机构建与行为核对见 `doc/native-shells.md`。已实测的有限子集：`GOOS=windows/linux`（amd64、arm64）交叉编译通过、带 PE 资源链接通过；发布资产链本机可生成（gen-assets → Linux hicolor 9 尺寸图标 / Windows syso）；`goreleaser release --snapshot` 本机实跑成功——Windows zip / Linux tar.gz 内容正确，deb/rpm 含 `/usr/bin/motie` + `motie.desktop`（`Exec=motie %U`、`Icon=motie`）+ 9 尺寸图标，且 `motie.exe` 为 PE32+ GUI 子系统（subsystem=2，无控制台黑框）。
-4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（检查已上线；2026-12-01 决策变更：由「只提示」改为应用内下载 + 校验 + 热替换，设计见 `doc/in-app-update-design.md`，§12 评估结论已相应修订）。
+3. 🚧 **Windows / Linux 原生壳**：两平台当前一律走 Chromium 系 `--app` 回退（desktop_windows.go / desktop_linux.go），Go 侧挂载点为同目录 `motie-shell.exe` / `motie-shell`；两平台壳源码已备（`native_windows/motie-shell.cs`、`native_linux/motie-shell.c`），但无法在本机（macOS）编译 / 运行验证，首次目标机构建与行为核对见 `doc/native-shells.md`。已实测的有限子集：三平台交叉编译 / PE 资源链接 / 发布资产链生成都通过，`goreleaser release --snapshot` 产物内容正确（验证口径与细节见 `doc/decision-log.md`）。
+4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（检查已上线；下载 + 校验 + 热替换方案见 `doc/in-app-update-design.md`，决策过程见 `doc/decision-log.md`）。
 5. ✅ **三端接入统一**（已完成）：transport 自动探测（web 默认走 Go，见 §9.1）+ 本地模式标注 + 契约双向对照测试（`api-contract.test.mjs` / `transport-dto.test.jsx`）。
 6. ✅ **能力门收口**（已完成）：字体库 / 字帖 / 预设 / PDF / 导出 / 更新全部改读 `ui.backend`（见 §9.1.1），仅打印桥保留壳判定；补充 `detect-backend` 单测与 e2e。
 7. ✅ **本地模式持久化**（已完成）：mock 的配置 / 文件 / 字帖库 / 预设写入统一快照 `zitie.mock.v1`（字体仍在 IndexedDB），刷新不丢、旧 `zitie.config` 键自动迁移；`test/mock-persist.test.jsx` 锁定。
@@ -244,7 +245,7 @@ motie/
 ## 12. 风险与未决问题
 
 - **三平台 WebView 差异**：打印分页、字体加载、`confirm/alert` 行为需各平台实测（mac 已有桥接方案）。
-- **本地服务端口**：✅ 已实现占用顺延 + 单实例探测（`/api/config` 的 `app == "motie"`），扫描覆盖顺延区间且「已在运行」携带实际端口（`serve_test.go` 锁定首选 / 顺延 / 非 motie 三态）；`MOTIE_NO_WINDOW` 对既有实例分支同样生效（不为已运行实例拉窗口），真实双进程行为由 `test/single-instance.e2e.test.mjs` 锁定。
+- **本地服务端口**：✅ 已实现占用顺延 + 单实例探测（`/api/config` 的 `app == "motie"`），扫描覆盖顺延区间且「已在运行」携带实际端口（`serve_test.go` 锁定首选 / 顺延 / 非 motie 三态）；`MOTIE_NO_WINDOW` 对既有实例分支同样生效（不为已运行实例拉窗口），真实双进程行为由 `test/single-instance.e2e.test.mjs` 锁定。跨端常量真源：`internal/config` 的 `DefaultPort` / `DefaultBind` / `AppName()` 经 `cmd/typegen` 输出 `web/src/generated/meta.json`，vite dev 代理与前端 `DEFAULT_BACKEND_PORT` / `BACKEND_APP_NAME` 均读该文件（不再正则解析 Go 源码、不写死端口）；Swift 壳编译期无法读 JSON，其默认地址仍写字面量，由 `internal/config/server_port_parity_test.go` 断言与 Go 同值。
 - **写接口同源守卫**：✅ 中间件集中校验 + `internal/api/origin_guard_test.go` 从源码解析全部路由，逐条断言「跨域 403 / 本机 Origin 放行」，新增写路由漏挂中间件会立即失败（含未知 `/api/*` 必须 JSON 404）。
 - **PDF 中文体积**：页面为位图（JPEG 0.92、1.5× 分辨率），不含字体子集化；文件名已由 `internal/pdf.SafeFilename` 处理（非法字符替换 `_`、拒绝 `.` / `..` / 空名、缺扩展名补 `.pdf`、basename 化防穿越，含单测与路径穿越用例）。
 - **字体授权**：扫描系统字体仅展示名称，不复制文件；用户导入字体需提示授权。
@@ -253,9 +254,11 @@ motie/
   （网络抖动 / GitHub 限流时不反复请求）；版本比较按 SemVer（含预发布语义：`x.y.z-beta < x.y.z`，
   无法解析保守视为相等）；HTTP 沿用 `http.DefaultTransport`，即尊重环境变量代理（`HTTPS_PROXY` /
   `HTTP_PROXY`）。未设置应用内代理项（与其余下载通道一致）。
-- **自动更新是否引入下载**：✅ **已评估（2026-11-27）：当时维持只检查 + 提示下载地址**，理由是 Sparkle 需 HTTPS appcast（ATS）、Developer ID 签名与公证、EdDSA 私钥离线保管（sparkle-project.org「Basic Setup」§3），而本项目无 appcast / 更新服务器。🔁 **2026-12-01 决策变更**：采纳 hpic 已验证的自研路线（HTTPS 下载 + checksums 校验 + 原子替换 + 重启，复用现有 GitHub Release 归档产物），不引入 Sparkle / 证书体系；macOS 整包 zip 热替换 + ad-hoc 重签，Windows portable zip + sidecar，Linux tar.gz 直接替换。完整方案、接口、平台矩阵与风险处置见 `doc/in-app-update-design.md`。
+- **自动更新是否引入下载**：✅ 已评估（2026-11-27 曾维持只检查 + 提示下载地址，理由是 Sparkle 依赖 appcast / 签名 / 公证体系），2026-12-01 改为应用内下载 + 校验 + 热替换，不引入 Sparkle / 证书体系；完整方案见 `doc/in-app-update-design.md`，被取代方案的评估理由见 `doc/decision-log.md`。
 
 ## 13. 实现要点清单
+
+> 本表只写现状与约束；各阶段实测口径、被取代的方案与评估理由见 `doc/decision-log.md`。
 
 | 模块 | 要点 |
 | --- | --- |
@@ -277,8 +280,8 @@ motie/
 | `test/single-instance.e2e.test.mjs` | `go build` 真实二进制 + 双进程：首选端口被非 motie 服务占用时首实例顺延运行；第二进程秒退、报告既有实例**实际端口**、不另起服务；`MOTIE_NO_WINDOW` 对既有实例分支同样生效（缺 Go 时跳过不伪装通过） |
 | `internal/config` | SSOT JSON |
 | `internal/fonts` / `version` | 平台能力与工具；`infrastructure/` 当前为空预留；打印在前端 + Swift 桥 |
-| `make app-macos / app-windows / app-linux`（2026-11-28 前主干 `scripts/package.sh`，现已迁移至 `cmd/packager`，package.sh 为兼容薄封装） | 2026-11-28 本机（macOS）分发链实测：Linux amd64/arm64 静态 ELF + hicolor 9 尺寸图标生成成功；Windows PE32+ GUI exe（rsrc 为纯 Go 工具链注入图标/清单，**无需 mingw**）+ 便携 zip 成功，NSIS 安装器 makensis v3.13 在本机对该脚本 Abort trap（std::bad_alloc），降级便携包；macOS 双架构 Motie.app zip 成功（arm64 校验：内核 + swift 壳均 arm64、ad-hoc 签名有效、版本 0.0.1、`MOTIE_NO_WINDOW=1` 冒烟 root/config/lite 全 200），DMG 由升级后的 `scripts/macos-dmg.sh` 生成（参考 slidev/hpic：Swift 生成宣纸风 Retina 背景 → dmgbuild 优先注入 .DS_Store → AppleScript Finder 布局回退 + UDZO 三次重试）；非交互会话下 hdiutil 仍可能被系统拒绝（TCC 限制），需终端交互会话重试 |
-| 版本体系（`VERSION` + `internal/version` + `main.go init`） | 参考 hpic 设计统一：仓库根 `VERSION` 为手写 SSOT；`ResolveVersion` 多级回退（ldflags → 内嵌 VERSION → 本地文件 → build info → git describe → 0.0.1），输出无 v 前缀；版本注入键集合由 `internal/buildinfo.XKeys` 单一真相源定义（`main.*` + `motie/internal/version.*` 成对同值），经 `cmd/buildldflags` 统一生成 LDFLAGS，Makefile / `cmd/packager` / `.goreleaser.yaml` 共用（后者由 buildinfo parity 测试盯住键集合，修复过 goreleaser 漏注入 main.GitCommit/main.BuildDate、package.sh 同类漏项造成打包产物 commit/date 为 dev/unknown 的缺陷）；`version_test.go` 守护 package.json / VERSION / 解析链一致；packager 打包前硬校验 `VERSION` == `package.json.version`（不一致即中止，对齐 hpic release 流程）；`scripts/release.sh`（`make release`）为发版向导：测试预检 → 版本推导 → VERSION/package.json 同步 → Release Notes（优先提取 `CHANGELOG.md` 对应章节，缺失时按 Conventional Commits 从 git log 生成预览）；`motie changelog` / `history` 子命令在终端展示已发布版本历史（`internal/changelog` 参考 slidev-studio：CHANGELOG.md 经 go:embed 注入、运行期优先读盘、[Unreleased] 草稿段自动裁掉不展示）；向导内 **git 动作默认 dry-run 仅打印命令**，`--commit` 才写盘并提交 / 打 Tag / 推送（遵守「未经授权不 commit」约定） |
-| Makefile / scripts 对照优化（参考 slidev/hpic） | 2026-11-28：新增 `check-env`（Go >= 1.27 与 go.mod 对齐 + Node / npm 检测，前置 `build`/`run`/`dist`/`app-*`/`goreleaser*`）；`app-*`/`package` 增加 `generate` 契约资源前置；`clean` 补 `.goreleaser-dist`；help 补 `gen-assets`/`check-env`；`package.sh` macOS 产物自检 Info.plist == `VERSION`（打包链防漂移最后一道闸）；hpic/slidev 的 `web/index.html` 文件依赖式增量前端构建（源未变跳过 npm build）评估后暂不移植（vendor 校验与双产物链路踩坑面大于收益），列为可选后续 |
-| 打包链向 slidev 模式对齐（参考 slidev `cmd/packager` / `internal/buildinfo`） | 2026-11-29：① 新增 `internal/buildinfo` + `cmd/buildldflags`，版本注入键集合单一真相源（见上行）；② 新增 `cmd/packager` Go 编排器（target/arch/version/debug/skip-frontend flag、纯 Go zip 含 symlink 支持、syso defer 清理、按版本号清理旧产物而非全量清空——分平台入口分别执行不互删、Info.plist 版本自检、缺前端产物硬失败 / SKIP_FRONTEND=1 显式放行）；③ Makefile `build-frontend-force`（清空 dist/lite 全新全量编译）作为 package/app-* 前置；④ `make app`（本机调试 .app，跳 DMG/公证）、`make release-commit`、`dist` 清同版本旧产物；⑤ `scripts/macos-notarize.sh`（签名自检→notarytool submit --wait→stapler staple，凭据齐备才执行、失败中止）；⑥ `scripts/build-appimage.sh`（Linux 宿主 AppImage，appimagetool 自动缓存下载，失败仅降级）；⑦ changelog 展示向 slidev 方案对齐（见下行）。本机实测：Windows exe+便携 zip、Linux amd64/arm64、macOS 双架构 .app+zip、debug .app 均成功；NSIS 仍受本机 makensis 二进制问题降级；AppImage / 公证需 Linux 宿主与 Apple 凭据，未实机验证已如实标注 |
-| changelog 展示向 slidev 方案对齐（参考 slidev `internal/cli/changelog.go`） | 2026-11-29：新增 `internal/changelog`（内容优先读盘 CHANGELOG.md、回退 `main.go` 中 `//go:embed CHANGELOG.md` 注入的内嵌副本；渲染跳过主标题与 `---`，`##` 版本标题青色加粗 / `###` 分类黄色 / `-` 条目绿色，[Unreleased] 草稿段自动裁掉）；`main.run()` 前置分发 `motie changelog` / `motie history` 子命令（不启动服务）；CHANGELOG.md 顶部新增 [Unreleased] 草稿段（不影响 `release.sh` 的 `^##\s+\[(v)?版本\]` 提取）；`.goreleaser.yaml` changelog filters 补 `^refactor:` 与 slidev 对齐。维护方式同 slidev：手工更新 CHANGELOG.md 的 [Unreleased] 草稿段，发版时转正式章节；原 hpic 式生成器 `scripts/generate-changelog.sh` 与 `make changelog` 目标已按用户要求移除。实测 `go run . changelog` 输出仅含 v0.0.1 正式段（草稿不展示），仓库外目录运行走内嵌兜底正常，两个子命令退出码均为 0 |
+| `make app-macos / app-windows / app-linux`（原主干 `scripts/package.sh`，已迁移至 `cmd/packager`） | 分平台打包：`cmd/packager` Go 编排器 + `package.sh` 兼容薄封装；按版本号清旧产物、Info.plist 版本自检、缺前端产物硬失败。本机实测（Linux ELF / Windows PE32+ GUI zip / macOS 双架构 .app+zip / DMG / NSIS 降级）见 `doc/decision-log.md` |
+| 版本体系（`VERSION` + `internal/version` + `main.go init`） | 仓库根 `VERSION` 手写 SSOT + `ResolveVersion` 多级回退（ldflags → 内嵌 → 本地文件 → build info → git describe → 0.0.1）；版本注入键集合由 `internal/buildinfo.XKeys` 定义、`cmd/buildldflags` 统一生成 LDFLAGS（Makefile / packager / goreleaser 共用）；`version_test.go` 守护 package.json / VERSION / 解析链一致，packager 硬校验 `VERSION == package.json.version`；`scripts/release.sh` 发版向导（git 动作默认 dry-run）。细节与实测见 `doc/decision-log.md` |
+| Makefile / scripts 对照优化（参考 slidev/hpic） | 新增 `check-env`（Go >= 1.27 对齐 + Node/npm 检测，前置 `build`/`run`/`dist`/`app-*`/`goreleaser*`）；`build-frontend-force` 全量重建作为 package/app-* 前置；`clean` 补 `.goreleaser-dist`；`package.sh` macOS 产物自检 `Info.plist == VERSION`。hpic/slidev 式增量前端构建评估后未采纳，见 `doc/decision-log.md` |
+| 打包链向 slidev 模式对齐（参考 slidev `cmd/packager` / `internal/buildinfo`） | 新增 `internal/buildinfo` + `cmd/buildldflags`（版本注入键集合真源）、`cmd/packager`（分平台编排）、`make app` / `make release-commit`、`scripts/macos-notarize.sh`、`scripts/build-appimage.sh`；本机实测边界（NSIS 降级、AppImage / 公证待目标机）与清单见 `doc/decision-log.md` |
+| changelog 展示向 slidev 方案对齐（参考 slidev `internal/cli/changelog.go`） | `internal/changelog`：读盘优先 / `go:embed` 内嵌兜底，渲染跳过主标题与 `---`、`[Unreleased]` 草稿段不展示；`main.run()` 前置分发 `motie changelog` / `motie history` 子命令（不启动服务）；原 hpic 式生成器与 `make changelog` 已移除。实测见 `doc/decision-log.md` |

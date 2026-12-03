@@ -43,6 +43,22 @@
 - 许可证改为 MIT：新增 `LICENSE`，取代原「未附授权文件、仅限个人学习交流」口径；
   README（徽章 + 说明）、`scripts/macos-app-bundle.sh` 的 Info.plist 版权串、
   `.goreleaser.yaml` 的 `license:`（Proprietary → MIT）同步更新。
+- 新增跨端端口一致性测试（参考 slidev-studio 的 parity 做法）：以 Go `config.DefaultPort`
+  为单一真相源，校验 `web/src/ipc/client.ts` 的 `DEFAULT_BACKEND_PORT`、
+  `native_macos/main.swift` 的 `defaultServerURL` 同值，并阻止 `vite.config.mjs` 写死
+  代理端口，避免改端口时漏改一端。
+- dev 联调修复：Vite 增加 `/api` → 本机内核的同源代理（端口解析自 `internal/config/config.go`），
+  改写 Origin 以通过后端 sameOrigin；本地接管 OPTIONS 预检返回 204；dev 下补服构建态静态资源
+  （`manifest.webmanifest` / `icon.png` / `sw.js`）并跳过 ServiceWorker 注册。修复开发态
+  探测直连内核导致的 CORS 拦截、写请求 403、manifest/MIME 报错与 sw.js 噪音。
+
+### 修复
+
+- 示例库长预览文字在 macOS WebKit 下撑出卡片：`.rp-sample-main` / `.rp-sample-text`
+  显式 `min-width:0;width:100%`（父级补 `align-items:stretch`），列表补 `overflow-x:hidden`
+  消除星标命中区外扩带来的横向滚动余量；已用真机 WKWebView 多视口探针实测修复前后差异。
+- 单实例交接版本闸：检测到已运行实例时带出其自报版本，与当前构建不一致则拒绝接管窗口，
+  避免「打开新版却显示旧界面 / 旧版本号」（旧内核仍在运行导致）。
 
 ## [v0.0.5] - 2026-12-01
 

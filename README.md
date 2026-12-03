@@ -53,8 +53,14 @@ open dist/index.html # 直接双击或拖进浏览器亦可，file:// 可正常�
 **本地开发**：
 
 ```bash
-npm run dev          # Vite 开发服务器 http://localhost:5173/
+# 终端 1：起 Go 内核（含已嵌入的前端；只想跑服务就去掉窗口）
+MOTIE_NO_WINDOW=1 make run        # 监听 127.0.0.1:39130
+
+# 终端 2：前端热更新
+npm run dev                      # Vite 开发服务器 http://127.0.0.1:5173/
 ```
+
+dev 页面会把 `/api` **同源代理**到本机内核（端口取自 Go `DefaultPort`，无需配置），因此字帖库 / PDF / 字体服务等内核能力在开发态同样可用，且不受 CORS 与 Origin 校验影响；未起内核时自动落本地 Mock 模式。ServiceWorker 仅在构建产物形态注册，dev 下不注册。
 
 ## 两个版本
 
