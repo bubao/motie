@@ -58,3 +58,41 @@ for (const sel of ['.rp-sample-name {', '.rp-sample-text {']) {
 }
 
 console.log('示例卡片 WebKit 收缩规则通过（align-items + min-width）');
+
+/* rail 折叠重排：.rp-shell 作为 flex item 必须可收缩。
+ * WebKit 对 automatic minimum size 的计算与 Chrome 不同，缺 min-width:0 时
+ * rail 已折成 32px、但 shell 与面板位置不动（app 端现象「侧边栏没缩回去」）。 */
+const shellBlock = blockOf(css, '.rp-shell {');
+assert.ok(/min-width:\s*0/.test(shellBlock), '.rp-shell 必须显式 min-width: 0，否则 WebKit 下折叠后侧栏不随 rail 左移');
+
+/* 示例名可断行：长串（含无空格）在 WebKit 下按 min-content 撑开溢出卡片 */
+const sampleName = blockOf(css, '.rp-sample-name {');
+assert.ok(/overflow-wrap:\s*(break-word|anywhere)/.test(sampleName), '.rp-sample-name 需 overflow-wrap 断词，避免长名撑出卡片');
+
+console.log('rail 折叠重排与示例名断词规则通过');
+
+/* 侧栏折叠语义：宽屏 shell.is-collapsed 收起 .rp-panel；窄屏抽屉模式下必须恢复显示 */
+assert.ok(/display:\s*none/.test(blockOf(css, '.rp-shell.is-collapsed .rp-panel')),
+	'.rp-shell.is-collapsed .rp-panel 必须 display:none（宽屏收起设置面板）');
+assert.ok(/\.rp-shell\.is-collapsed \.rp-panel\s*\{[^}]*display:\s*block/.test(media),
+	'窄屏媒体块内必须恢复 .rp-shell.is-collapsed .rp-panel 显示，否则抽屉打不开');
+
+/* 示例卡片 WebKit 定宽：button 在 WebKit 下按内容定宽会撑出卡片，需显式 100% */
+for (var ws of ['.rp-sample-main {', '.rp-sample-name {', '.rp-sample-text {']) {
+	assert.ok(/width:\s*100%/.test(blockOf(css, ws)), ws + ' 必须 width: 100%（WebKit button 不定宽会被内容撑开）');
+}
+
+console.log('侧栏折叠语义与示例卡片定宽规则通过');
+
+/* dev 联调：/api 必须同源代理到本机内核，且端口取自 typegen 产物 meta.json
+ * （由 Go internal/config 生成；不写死、也不正则解析 Go 源码）；
+ * 否则探测会直连内核触发 CORS，写请求被 sameOrigin 403 */
+const viteCfg = readFileSync(join(root, 'vite.config.mjs'), 'utf8');
+assert.ok(/generated\/meta\.json/.test(viteCfg),
+	'vite.config.mjs 应从 web/src/generated/meta.json 读取后端端口，不得写死');
+assert.ok(!/DefaultPort\s*=/.test(viteCfg),
+	'vite.config.mjs 不应再解析 Go 源码取端口（改用 meta.json）');
+assert.ok(/server\s*:\s*\{[\s\S]*proxy\s*:\s*\{[\s\S]*\/api/.test(viteCfg),
+	'dev server 必须把 /api 代理到本机内核（同源，避免 CORS）');
+
+console.log('dev 同源代理与端口单一来源规则通过');

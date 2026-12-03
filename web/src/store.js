@@ -21,8 +21,9 @@ const initialConfig = loadConfig();
 
 const CONTENT_HISTORY_MAX = 100;
 
-/* 最近一次 setField 的字段与时刻：供「同字段连续编辑合并历史」使用（见 configSlice.setField）。 */
-var lastSetFieldEdit = { key: null, at: 0 };
+/* 「连续编辑合并」的运行时元数据放在 state 里（而非模块级变量）：reducer 必须纯粹可重放，
+ * 模块级可变状态会让历史合并依赖调用顺序 / 时间，也会在多个 store 实例（测试）间串扰。
+ * 不落盘（不在 ConfigSchema）、不入历史快照（pickModeSnapshot 只取内容 / 版式字段）。 */
 
 /* 模式迁移（switchMode 与 applyFields 共用）：保存当前类型快照 → 恢复目标类型快照 / 推荐默认。
  * ModeStates 随 zitie.config 主链落盘、多标签同步与导入导出。 */
@@ -39,7 +40,10 @@ function applyModeSwitch(state, m) {
 
 const configSlice = createSlice({
 	name: 'config',
-	initialState: Object.assign(initialConfig, { history: { past: [], future: [] } }),
+	initialState: Object.assign(initialConfig, {
+		history: { past: [], future: [] },
+		lastEdit: { key: null, at: 0 }
+	}),
 	reducers: {
 		setField: {
 			reducer: function (state, action) {
@@ -49,9 +53,9 @@ const configSlice = createSlice({
 					 * 只记一步撤销，否则一次拖动会产生几十条历史，Ctrl+Z 要按很多次。
 					 * 普通改动仍逐步入栈，保持既有撤销语义。 */
 				var coalesce = !!action.meta.coalesce;
-				var merge = coalesce && lastSetFieldEdit.key === key && Date.now() - lastSetFieldEdit.at < 1000;
+				var merge = coalesce && state.lastEdit.key === key && Date.now() - state.lastEdit.at < 1000;
 				if (!merge) pushHistory(state, pickModeSnapshot(state));
-				lastSetFieldEdit = coalesce ? { key: key, at: Date.now() } : { key: null, at: 0 };
+				state.lastEdit = coalesce ? { key: key, at: Date.now() } : { key: null, at: 0 };
 				state[key] = next;
 			},
 			prepare: function (payload, opts) {
@@ -130,7 +134,7 @@ const configSlice = createSlice({
 		resetHistory: function (state) {
 			state.history.past = [];
 			state.history.future = [];
-			lastSetFieldEdit = { key: null, at: 0 };
+			state.lastEdit = { key: null, at: 0 };
 		}
 	}
 });
@@ -194,17 +198,21 @@ export const store = configureStore({
 let saveTimer = null;
 let prevConfig = store.getState().config;
 
+/* 落盘 + 镜像给内核（防抖回调与 flushNow 共用同一实现，避免两份逻辑漂移）：
+ * localStorage 必达；已连 Go 内核才回推（本地模式只落盘），失败忽略待下次变更重试。 */
+function persistAndMirror(config) {
+	saveConfig(config);
+	if (selectBackendOnline(store.getState())) {
+		sharedClient().setConfig(pickPrefs(config)).catch(function () { /* 内核暂不可达时忽略，下次变更重试 */ });
+	}
+}
+
 /* 立即把防抖窗口内的变更落盘并镜像给内核（用于退出前 / 应用远端前） */
 function flushNow() {
 	if (!saveTimer) return;
 	clearTimeout(saveTimer);
 	saveTimer = null;
-	const config = store.getState().config;
-	saveConfig(config);
-	/* 已连 Go 内核才回推（web 经反代打开同样适用）；本地模式只落 localStorage */
-	if (selectBackendOnline(store.getState())) {
-		sharedClient().setConfig(pickPrefs(config)).catch(function () { /* 内核暂不可达时忽略，下次变更重试 */ });
-	}
+	persistAndMirror(store.getState().config);
 }
 
 /* applyingRemote：标记期间 subscribe 不回放，避免「本地 PUT → 服务端广播 → 再 PUT」环路。
@@ -224,11 +232,8 @@ store.subscribe(function () {
 	prevConfig = config;
 	if (saveTimer) clearTimeout(saveTimer);
 		saveTimer = setTimeout(function () {
-		saveTimer = null;
-			saveConfig(config);
-			if (selectBackendOnline(store.getState())) {
-				sharedClient().setConfig(pickPrefs(config)).catch(function () { /* 内核暂不可达时忽略，下次变更重试 */ });
-			}
+			saveTimer = null;
+			persistAndMirror(config);
 		}, 150);
 });
 

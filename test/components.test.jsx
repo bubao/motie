@@ -924,6 +924,29 @@ describe('Preview', function () {
 			expect(store.getState().config.BlankRowEvery).toBe(before + 1);
 		});
 
+		it('undo/redo：lastEdit 是 state 的一部分，随 setField 更新 / 非合并改动清空', function () {
+			act(function () { store.dispatch(setField({ key: 'BlankRowEvery', value: 6 }, { coalesce: true })); });
+			expect(store.getState().config.lastEdit.key).toBe('BlankRowEvery');
+			expect(store.getState().config.lastEdit.at).toBeGreaterThan(0);
+			/* 未开启 coalesce 的普通改动立即结束合并窗口（避免误并到上一次拖拽） */
+			act(function () { store.dispatch(setField({ key: 'BlankRowEvery', value: 7 })); });
+			expect(store.getState().config.lastEdit.key).toBe(null);
+			expect(store.getState().config.lastEdit.at).toBe(0);
+		});
+
+		it('undo/redo：coalesce 超出 1s 时间窗不再合并', function () {
+			vi.useFakeTimers();
+			try {
+				var before = store.getState().config.BlankRowEvery;
+				act(function () { store.dispatch(setField({ key: 'BlankRowEvery', value: before + 2 }, { coalesce: true })); });
+				vi.advanceTimersByTime(1100);
+				act(function () { store.dispatch(setField({ key: 'BlankRowEvery', value: before + 3 }, { coalesce: true })); });
+				expect(store.getState().config.history.past.length).toBe(2);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
 		it('undo/redo：切换类型后 Ctrl+Z 整体回退 Mode / 版式 / 内容（P0-2）', function () {
 			act(function () { store.dispatch(setContent('甲乙')); });
 			act(function () { store.dispatch(setField({ key: 'Template', value: 'trace' })); });
@@ -1099,6 +1122,20 @@ describe('Panel', function () {
 		expect(screen.getByText('田字格')).toBeTruthy();
 		openPanelPage('更多');
 		expect(screen.getAllByText(/墨帖 v/).length).toBeGreaterThan(0);
+	});
+
+	/* 侧栏折叠（U3）：点折叠钮收起设置面板（shell 带 is-collapsed，CSS 隐藏 .rp-panel）；
+	 * 面板收起时点 rail 分类应自动展开，否则切了页也看不见内容 */
+	it('折叠钮收起面板，点 rail 分类自动展开', function () {
+		var view = renderWithStore(<Panel />);
+		function shell() { return view.container.querySelector('.rp-shell'); }
+		expect(shell().className.indexOf('is-collapsed')).toBe(-1);
+		fireEvent.click(view.container.querySelector('.rp-rail-fold'));
+		expect(shell().className.indexOf('is-collapsed')).toBeGreaterThan(-1);
+		/* 折叠态下点 rail 分类：先展开再切页 */
+		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		expect(shell().className.indexOf('is-collapsed')).toBe(-1);
+		expect(screen.getAllByText(/每行 \d+ 格/).length).toBeGreaterThan(0);
 	});
 
 	it('模板按钮写入 store（配置真源）', function () {

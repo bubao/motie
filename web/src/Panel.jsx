@@ -67,7 +67,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 	const dispatch = useDispatch();
 	const schema = ConfigSchema;
 	const [page, setPage] = useState('content');
-	/* rail 折叠态（U3）：宽屏收起为细条仅留图标，跨会话记忆；窄屏强制不生效 */
+	/* 侧栏折叠态（U3）：宽屏收起设置面板、仅留细图标条，跨会话记忆；窄屏不生效（由抽屉控制） */
 	const [railCollapsed, setRailCollapsed] = useState(function () {
 		try { return window.localStorage.getItem('zitie.rail-collapsed') === '1'; } catch (e) { return false; }
 	});
@@ -130,6 +130,8 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 
 	function pickPage(key, trigger) {
 		triggerRef.current = trigger;
+		/* 面板已收起时点 rail：先展开再切页，否则切了也看不见内容 */
+		if (railCollapsed) setRailCollapsed(false);
 		setPage(key);
 		if (isNarrow) {
 			/* 窄屏：点击当前已打开页的入口 → 收起抽屉（移动端导航惯例） */
@@ -238,7 +240,7 @@ export function Panel({ pdfBusy, pdfProgress, onExportPdf, pngBusy, pngProgress,
 
 
 	return (
-		<div className="rp-shell no-print">
+		<div className={'rp-shell no-print' + (railCollapsed ? ' is-collapsed' : '')}>
 		<SideRail page={page} collapsed={railCollapsed} onPick={pickPage} onToggle={toggleRail} />
 						<div className="rp-panel-scrim" onClick={closeDrawer} aria-hidden="true" />
 			<aside ref={panelRef} tabIndex={-1} className={'rp-panel' + (isNarrow && drawerOpen ? ' is-open' : '')} aria-hidden={isNarrow && !drawerOpen ? 'true' : undefined}>

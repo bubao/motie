@@ -1,51 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ContentModel, INK_RGB, getPinyin, getLinePinyins, FONT_WEIGHT_NUM, getStrokeMedians, getControlBackground, getStrokeBackground, STROKE_NAMES, CONTROL_PATTERN_NAMES, parsePageRange, applyPrintRange, clearPrintRange, traceAlphaOf, paperBgOf, paperTextureUri, printScaleOf } from './core/index.js';
+import { ContentModel, INK_RGB, getPinyin, FONT_WEIGHT_NUM, getStrokeMedians, parsePageRange, applyPrintRange, clearPrintRange, traceAlphaOf, paperBgOf, paperTextureUri, printScaleOf, allRendered, mmNum, mmPx, mmFloorPx, clampZoom, nextZoom, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, computeVisiblePages, countModeCells, findCellByKey, nextEditableKey } from './core/index.js';
 import { useSheetLayout } from './hooks/useSheetLayout.js';
 import { useZgBackground } from './hooks/useZgBackground.js';
 import { pushToast, replaceHan, setContent } from './store.js';
 import { BigPreview } from './BigPreview.jsx';
 import { ZoomBar } from './ZoomBar.jsx';
 import { PreviewEmpty } from './PreviewEmpty.jsx';
-import { PageTools } from './PageTools.jsx';
-
-/* 元信息日期（T2.2）：YYYY-MM-DD，屏幕 / 打印 / PDF 一致 */
-function dateStamp(d) {
-	function pad(n) { return (n < 10 ? '0' : '') + n; }
-	return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-}
-
-/* 按需渲染（T2.4）：构造「全部页已渲染」标记 */
-function allRendered(n) {
-	var out = {};
-	for (var i = 0; i < n; i++) out[i] = true;
-	return out;
-}
-
-/* 静态笔顺（B4）：字形数据 1024 参考框 → 格内位置。
- * 字形区域按 CharScale 居中（与字体渲染口径一致），medians 中点落入其中。
- * 注意：hanzi-writer 的 medians 是 y 向上坐标系，屏幕 / 打印 y 向下，需翻转。 */
-function strokePos(m, scale) {
-	var s = Number(scale) || 0.725;
-	return { x: (1 - s) / 2 + m.x * s, y: (1 - s) / 2 + (1 - m.y) * s };
-}
-
-var PX_PER_MM = 96 / 25.4; /* 预览按 96dpi 真实像素：毫米 → px */
-function mmNum(value) { return (Number(value) || 0) * PX_PER_MM; }
-function mmPx(value) { return Math.round(mmNum(value)) + 'px'; }
-/* 格宽向下取整：保证 cols × 格宽 ≤ 容器宽，避免末格被挤折行 */
-function mmFloorPx(value) { return Math.floor(mmNum(value)) + 'px'; }
-/* 缩放条 / Ctrl+滚轮：手动缩放范围与步长（只影响屏幕预览；打印 / PDF 始终真实纸张尺寸） */
-var ZOOM_MIN = 0.3;
-var ZOOM_MAX = 2.5;
-var ZOOM_STEP = 0.1;
-/* 每页之间的屏幕间距（px）：须与 styles.css .rp-page{margin-bottom} 保持一致 */
-var PAGE_GAP_PX = 20;
-/* 页标题字号默认倍率（‰，相对格宽）；落款字号倍率（格宽的小数倍） */
-var PAGE_TITLE_SCALE_DEFAULT = 42;
-var SIGNATURE_SCALE = 0.36;
-function clampZoom(v) { return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v)); }
+import { SheetPage } from './SheetPage.jsx';
 
 /**
  * 预览：直接消费版式真源 useSheetLayout()（SheetLayout.compute），与原生版 / PDF / 打印同源。
@@ -206,23 +169,16 @@ export function Preview({ pinyinReady, printRange }) {
 		return function () { el.textContent = ''; };
 	}, [config.Page, config.Margin]);
 
-	/* 重算当前视口内的页（afterprint 恢复按需，P1-6） */
+	/* 重算当前视口内的页（afterprint 恢复按需，P1-6）；几何判定见 core/sheet-geometry.js */
 	function visiblePages() {
 		var root = mainRef.current;
 		if (!root) return { 0: true };
-		var pageH = sheetHNum * scaleRef.current;
-		if (!(pageH > 0)) return { 0: true };
-		/* .rp-page 非末页带 20px 页间距，分页几何必须计入（否则 afterprint 恢复时误判可见页 → 空白页） */
-		var stride = pageH + PAGE_GAP_PX;
-		var view = root.clientHeight;
-		var top = root.scrollTop;
-		var bottom = root.scrollTop + (view > 0 ? view : pageH);
-		var out = {};
-		for (var i = 0; i < pageCount; i++) {
-			var start = i * stride;
-			if (start + pageH > top && start < bottom) out[i] = true;
-		}
-		return out;
+		return computeVisiblePages({
+			pageCount: pageCount,
+			pageH: sheetHNum * scaleRef.current,
+			view: root.clientHeight,
+			top: root.scrollTop
+		});
 	}
 
 	/* 打印（含 Ctrl+P / 打印按钮）前同步全量展开；打印后恢复按需（P1-6）。
@@ -277,7 +233,7 @@ export function Preview({ pinyinReady, printRange }) {
 
 	/* 手动缩放：在当前比例上增减固定步长；到达边界不再变化 */
 	function zoomBy(delta) {
-		var next = clampZoom(Math.round((scaleRef.current + delta) * 100) / 100);
+		var next = nextZoom(scaleRef.current, delta);
 		if (next === scaleRef.current) return;
 		modeRef.current = 'manual';
 		setZoomMode('manual');
@@ -331,18 +287,9 @@ export function Preview({ pinyinReady, printRange }) {
 	const isPyGrid = config.ZgType === '5' || config.ZgType === '10';
 	const isPyBar = config.ZgType === '10';
 	const showPy = config.ShowPinyin && isPyGrid && !isControl;
-	/* 汉字总数：仅内容变化时重算（P3-13）；控笔（C1）按版面图案格数计 */
+	/* 汉字总数：仅内容变化时重算（P3-13）；控笔（C1）按版面图案格数计（core/sheet-geometry.js） */
 	const charCount = useMemo(function () {
-		if (config.Mode === 'control') {
-			var n = 0;
-			layout.pages.forEach(function (page) {
-				page.lines.forEach(function (line) {
-					if (line.eng) return;
-					line.cells.forEach(function (c) { if (c.role !== 'blank') n++; });
-				});
-			});
-			return n;
-		}
+		if (config.Mode === 'control') return countModeCells(layout);
 		return ContentModel.parse(config.Content, config.Mode).total;
 	}, [config.Content, config.Mode, layout]);
 
@@ -392,76 +339,9 @@ export function Preview({ pinyinReady, printRange }) {
 		return function () { cancelled = true; };
 	}, [config.StrokeOrder, config.Content, config.Mode, layout]);
 
-	/* 按需查找格子（P3-13）：编辑交互时才遍历版式，避免每次内容变化全量重建索引。
-	 * index 为全局汉字序号，与 ContentModel.replaceHanAt 的编号一致。 */
+	/* 按需查找格子（P3-13）：编辑交互时才遍历版式；实现见 core/sheet-geometry.js */
 		function findCell(key) {
-			var n = 0;
-			for (var p = 0; p < layout.pages.length; p++) {
-				var page = layout.pages[p];
-				for (var r = 0; r < page.lines.length; r++) {
-					var line = page.lines[r];
-					/* english：词单元行——逐字母编号（与 replaceCharAt 的字母序号一致） */
-					if (line.words && line.words.length) {
-						for (var wi = 0; wi < line.words.length; wi++) {
-							var eword = line.words[wi];
-							if (eword.role === 'blank') continue;
-							for (var ci = 0; ci < eword.chars.length; ci++) {
-								var eindex = n;
-								n++;
-								var ekey = p + '-' + r + '-' + wi + '-' + ci;
-								if (ekey === key) return { key: key, index: eindex, char: eword.chars[ci], role: eword.role };
-							}
-						}
-						continue;
-					}
-					for (var c = 0; c < line.cells.length; c++) {
-						var cell = line.cells[c];
-						var index = n;
-						if (cell.role !== 'blank') n++;
-						if (p + '-' + r + '-' + c === key) {
-							/* 单元重复：渲染副本与源内容一对多，用 src 回溯源字序号 */
-							return { key: key, index: cell.src != null ? cell.src : index, char: cell.char, role: cell.role };
-						}
-					}
-				}
-			}
-			return null;
-		}
-
-	/* 跳到下一个可编辑格（跳过空格占位 / 补满空临格）；找不到来源格时跳到首个可编辑格 */
-		function nextEditableKey(fromKey) {
-			var firstEditable = null;
-			var seen = false;
-			for (var p = 0; p < layout.pages.length; p++) {
-				var page = layout.pages[p];
-				for (var r = 0; r < page.lines.length; r++) {
-					var line = page.lines[r];
-					/* english：词单元行——逐字母取下一个可编辑位 */
-					if (line.words && line.words.length) {
-						for (var wi = 0; wi < line.words.length; wi++) {
-							var eword = line.words[wi];
-							if (eword.role === 'blank') continue;
-							for (var ci = 0; ci < eword.chars.length; ci++) {
-								var ekey = p + '-' + r + '-' + wi + '-' + ci;
-								if (firstEditable === null) firstEditable = ekey;
-								if (seen) return ekey;
-								if (ekey === fromKey) seen = true;
-							}
-						}
-						continue;
-					}
-					for (var c = 0; c < line.cells.length; c++) {
-						var key = p + '-' + r + '-' + c;
-						var role = line.cells[c].role;
-						if (role !== 'blank') {
-							if (firstEditable === null) firstEditable = key;
-							if (seen) return key;
-						}
-						if (key === fromKey) seen = true;
-					}
-				}
-			}
-			return seen ? null : firstEditable;
+			return findCellByKey(layout, key);
 		}
 
 	function focusCell(key) {
@@ -514,7 +394,7 @@ export function Preview({ pinyinReady, printRange }) {
 		if (e.key === 'Enter') {
 			e.preventDefault();
 			/* 提交并聚焦下一格（最后一格则停留在本页） */
-			commitEdit(nextEditableKey(editing.key));
+			commitEdit(nextEditableKey(layout, editing.key));
 		} else if (e.key === 'Escape') {
 			e.preventDefault();
 			cancelEdit();
@@ -575,6 +455,12 @@ export function Preview({ pinyinReady, printRange }) {
 		}
 	}
 
+	/* 渲染层只传 data-key，键盘事件经此反查完整 cell（含全局序号），与鼠标路径统一 */
+	function handleCellKeyDown(e, key) {
+		var fc = findCell(key);
+		if (fc) onCellKeyDown(e, fc);
+	}
+
 	return (
 		<main className="rp-preview">
 			<div id="rp-main" className="rp-preview-scroll" ref={mainRef} tabIndex={-1} aria-label="字帖预览区">
@@ -616,190 +502,38 @@ export function Preview({ pinyinReady, printRange }) {
 						<PreviewEmpty onGoContent={goContent} />
 					) : layout.pages.map(function (page, pageIndex) {
 						return (
-							<div className="rp-page" data-page={pageIndex} key={pageIndex}>
-								{/* 缩放层：布局尺寸 = 纸张 × scale 并居中；sheet 用 transform 等比缩放 */}
-									<div className="rp-page-zoom" style={{ width: sheetWNum * scale, height: sheetHNum * scale, '--print-h': String(Math.round(printContentMm * 100) / 100) }}>
-								<div
-									className="rp-page-sheet"
-									style={{
-										aspectRatio: config.Page.width + ' / ' + config.Page.height,
-										width: sheetWpx,
-										/* 屏幕预览页边距与配置 / 打印同值（mm → px），保证三端一致 */
-										padding: mmPx(config.Margin.top) + ' ' + mmPx(config.Margin.right) + ' ' + mmPx(config.Margin.bottom) + ' ' + mmPx(config.Margin.left),
-										transform: 'scale(' + scale + ')',
-										transformOrigin: 'top left'
-									}}
-								>
-									{rendered[pageIndex] ? (
-									<div className="page-block">
-									{page.title && (
-										<p className="sheet-title" style={{ fontSize: mmPx(layout.gridMm * (layout.pageTitleScale != null ? layout.pageTitleScale : PAGE_TITLE_SCALE_DEFAULT) / 100) }}>{page.title}</p>
-									)}
-									{/* 行距 = 行盒高 × 配置倍率（田字格 1.0×格，拼音格 1.4×格）；
-									    行区垂直对齐按配置（居中 / 靠顶 / 靠底），行距不变 */}
-									<div className={'rows' + (config.VerticalAlign === 'top' ? ' is-top' : config.VerticalAlign === 'bottom' ? ' is-bottom' : '')}>
-										{page.lines.map(function (line, r) {
-											/* english：词单元行——词内字母连续（步距 < 1 格）、词间空 1 格；
-											    格子背景整行铺满，文字按词偏移叠加（与 PDF 同源）。 */
-											if (line.eng) {
-												return (
-													<div className="row eng-row" key={r}>
-														<span className="eng-grid" aria-hidden="true">
-															{Array.from({ length: layout.cols }).map(function (_, i) {
-																return <span key={i} className="eng-cell" style={{ backgroundImage: zg }} />;
-															})}
-														</span>
-														{line.words.map(function (word, wi) {
-															if (word.role === 'blank') return null; /* 空临词：只有格，无字 */
-															var wordKey = pageIndex + '-' + r + '-' + wi;
-															return (
-																<span
-																	className="eng-word"
-																	key={wi}
-																	style={{
-																		left: 'calc(var(--grid-size) * (1 + var(--cell-gap, 0)) * ' + word.offset + ')',
-																		width: 'calc(var(--grid-size) * ' + (word.chars.length * layout.letterStep) + ')'
-																	}}
-																>
-																	{word.chars.map(function (ch, ci) {
-																		var key = wordKey + '-' + ci;
-																		var isEditing = editing && editing.key === key;
-																		return (
-																			<span
-																				className={'hz-line is-' + word.role + ' eng-ch'}
-																				data-key={key}
-																				data-char={ch}
-																				role="button"
-																				tabIndex={0}
-																				aria-label={'编辑 ' + ch + '，双击或按空格放大查看'}
-																				/* 经 findCell 反查完整 cell（含全局序号），键盘路径与鼠标路径统一 */
-																				onKeyDown={function (e) { var fc = findCell(key); if (fc) onCellKeyDown(e, fc); }}
-																				style={{
-																					left: 'calc(var(--grid-size) * (1 + var(--cell-gap, 0)) * ' + layout.letterStep + ' * ' + ci + ')',
-																					color: word.role === 'trace' ? traceColor : modelColor
-																				}}
-																			>
-																				{isEditing ? (
-																					<input
-																						ref={inputRef}
-																						className="hz-edit"
-																						value={draft}
-																						aria-label={'编辑 ' + ch}
-																						onChange={onDraftChange}
-																						onKeyDown={onDraftKeyDown}
-																						onBlur={function () { commitEdit(null); }}
-																					/>
-																				) : (
-																					<>
-																						{ch}
-																						{word.marks && word.marks[ci] ? <span className="hz-mark">{word.marks[ci]}</span> : null}
-																					</>
-																				)}
-																			</span>
-																		);
-																	})}
-																</span>
-															);
-														})}
-													</div>
-												);
-											}
-											/* 行级语境取音：多音字按词定音（与 PDF / 打印同源） */
-											var linePy = pinyinReady ? getLinePinyins(line.cells) : null;
-											return (
-												<div className="row" key={r}>
-													{line.cells.map(function (cell, c) {
-															var key = pageIndex + '-' + r + '-' + c;
-															var isEditing = editing && editing.key === key;
-														/* 控笔 / 笔画：剪影背景按角色取色（范字深色 / 描红浅色），逐格按 char 取 key，缓存复用 */
-														var controlBg = isControl && cell.role !== 'blank'
-															? getControlBackground(cell.char, cell.role === 'trace' ? traceColor : modelColor, cell.role)
-															: null;
-														var strokeBg = isStroke && cell.role !== 'blank'
-															? getStrokeBackground(cell.char, cell.role === 'trace' ? traceColor : modelColor, cell.role)
-															: null;
-														var lineLabel = cell.role === 'blank' ? undefined
-															: (isControl ? '控笔图案 ' + (CONTROL_PATTERN_NAMES[cell.char] || cell.char)
-																: isStroke ? '笔画' + (STROKE_NAMES[cell.char] || '') : '编辑 ' + cell.char + '，双击或按空格放大查看');
-															return (
-																<span className={'cell' + (isPyGrid ? ' has-pinyin' : '') + (isPyBar ? ' has-pinyin-bar' : '')} key={c}>
-																	{showPy && (isPyBar ? (
-																		<span className="cell-pinyin-bar">{linePy ? linePy[c] || '' : ''}</span>
-																	) : (
-																		<span className="cell-pinyin">{linePy ? linePy[c] || '' : ''}</span>
-																	))}
-																	<span
-																		className={'hz-line is-' + cell.role}
-																		data-key={key}
-																		data-char={cell.char}
-																		/* 控笔 / 笔画剪影不可编辑：不作为按钮暴露（role=img），也不进入 Tab 序列 */
-																		role={cell.role === 'blank' ? undefined : (isControl || isStroke ? 'img' : 'button')}
-																		tabIndex={(cell.role === 'blank' || isControl || isStroke) ? undefined : 0}
-																		aria-label={lineLabel}
-																		onKeyDown={function (e) { var fc = findCell(key); if (fc) onCellKeyDown(e, fc); }}
-																		style={{
-																			/* 空临格与有字格同一套字格样式（仅无字），与打印 / PDF 一致；
-																			   控笔 / 笔画剪影背景叠加在字格之上（多层背景，剪影层在前） */
-															backgroundImage: (controlBg || strokeBg)
-																? (controlBg || strokeBg) + ', ' + zg
-																: zg,
-																			color: cell.role === 'trace' ? traceColor : modelColor
-																		}}
-																	>
-																	{isEditing ? (
-																		<input
-																			ref={inputRef}
-																			className="hz-edit"
-																			value={draft}
-																			aria-label={'编辑 ' + cell.char}
-																			onChange={onDraftChange}
-																			onKeyDown={onDraftKeyDown}
-																			onBlur={function () { commitEdit(null); }}
-																		/>
-																	) : (isControl || isStroke) ? null : (
-																	<>
-																		{cell.role !== 'blank' ? cell.char : ''}
-																		{cell.mark ? <span className="hz-mark">{cell.mark}</span> : null}
-																		{/* 静态笔顺（B4）：每笔中点标 1..n，未就绪不显示 */}
-																		{config.StrokeOrder && strokeMarks[cell.char] ? (
-																			<span className="stroke-marks" aria-hidden="true">
-																				{strokeMarks[cell.char].map(function (m, i) {
-																					var pos = strokePos(m, config.CharScale);
-																					return <span className="stroke-mark" key={i} style={{ left: (pos.x * 100) + '%', top: (pos.y * 100) + '%' }}>{i + 1}</span>;
-																				})}
-																			</span>
-																		) : null}
-																	</>
-																)}
-																</span>
-															</span>
-														);
-													})}
-												</div>
-											);
-										})}
-										</div>
-									</div>
-								) : null}
-									{/* 落款行（B4）：每页右下角小字，文本留空不渲染；屏幕 / 打印同源（PDF 见 core/pdf.js） */}
-									{config.ShowSignature && config.SignatureText ? (
-										<p className="sheet-signature" style={{ fontSize: mmPx(layout.gridMm * SIGNATURE_SCALE) }}>{config.SignatureText}</p>
-									) : null}
-									<p className="rp-page-no">
-										{config.ShowMeta && (
-											<span className="rp-meta">姓名：{config.Name || '＿＿＿＿'}　日期：{dateStamp(new Date())}</span>
-										)}
-									{config.ShowPageNo ? '第 ' + (pageIndex + 1) + ' / ' + layout.pages.length + ' 页' : ''}
-										{config.ShowScore ? '　　得分：＿＿＿＿' : ''}
-									</p>
-										<PageTools
-											isLast={pageIndex >= layout.pages.length - 1}
-											onDelete={function () { onDeletePage(pageIndex); }}
-											onMerge={function () { onMergePage(pageIndex); }}
-										/>
-								</div>
-							</div>
-						</div>
+							<SheetPage
+								key={pageIndex}
+								pageIndex={pageIndex}
+								page={page}
+								layout={layout}
+								rendered={rendered[pageIndex]}
+								sheetWNum={sheetWNum}
+								sheetHNum={sheetHNum}
+								sheetWpx={sheetWpx}
+								scale={scale}
+								printContentMm={printContentMm}
+								config={config}
+								zg={zg}
+								modelColor={modelColor}
+								traceColor={traceColor}
+								pinyinReady={pinyinReady}
+								showPy={showPy}
+								isPyGrid={isPyGrid}
+								isPyBar={isPyBar}
+								isControl={isControl}
+								isStroke={isStroke}
+								strokeMarks={strokeMarks}
+								editing={editing}
+								draft={draft}
+								inputRef={inputRef}
+								onDraftChange={onDraftChange}
+								onDraftKeyDown={onDraftKeyDown}
+								onCellKeyDown={handleCellKeyDown}
+								commitEdit={commitEdit}
+								onDeletePage={onDeletePage}
+								onMergePage={onMergePage}
+							/>
 						);
 					})}
 				</div>

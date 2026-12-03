@@ -44,6 +44,16 @@ export {
 	buildStrokeSvg, getStrokeBackground, strokeDataUri, strokeKeyFor, matchStrokeToken
 } from './stroke-library.js';
 export { SheetLayout } from './sheet-layout.js';
+export {
+	PX_PER_MM, mmNum, mmPx, mmFloorPx, dateStamp, allRendered, strokePos,
+	ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, clampZoom, nextZoom, PAGE_GAP_PX,
+	computeVisiblePages, countModeCells, findCellByKey, nextEditableKey
+} from './sheet-geometry.js';
+export {
+	FONT_EXT_RE, MAX_FONT_SIZE, MAX_NAME, FONT_TAG_LIMITS, FONT_TYPE_EXT,
+	parseTags, collectTags, filterAndSortFonts, fontSourceInfo, previewFontStack,
+	validateFontFile, publishFileName
+} from './font-rules.js';
 export { FontStore } from './font-store.js';
 export { Font, setLocalResolver, loadLocalBuffer } from './font.js';
 export {

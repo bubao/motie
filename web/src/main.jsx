@@ -7,7 +7,9 @@ import { setLocalResolver, shareFromLocation } from './core/index.js';
 import { initSharedClient, backendKind } from './ipc/client.ts';
 import { EVENTS } from './generated/types';
 import App from './App.jsx';
-/* 字帖本体样式（字格 / 分页 / 打印规则）交给 Vite 打包，dev 注入、build 合并 */
+/* 字帖本体样式（字格 / 分页 / 打印规则）交给 Vite 打包，dev 注入、build 合并。
+ * 顺序契约：main.css（设计变量 / 全局元素 / 画布与打印变量）先加载，styles.css
+ * （React 壳层与预览几何）后加载；同权重冲突时后者覆盖前者，勿随意调换。 */
 import '../../css/main.css';
 import './styles.css';
 
@@ -56,7 +58,7 @@ async function boot() {
 	/* PWA（roadmap E1 / 待办 A5）：http(s) 部署时注册 SW——导航 network-first、静态与 CDN
 	 * 资源 cache-first，「打开过一次」后核心功能离线可用。file:// 不支持 SW；桌面壳原生
 	 * 离线，两者都不注册。 */
-	if (backendKind() !== 'http' && (window.location.protocol === 'http:' || window.location.protocol === 'https:') &&
+	if (!import.meta.env.DEV && backendKind() !== 'http' && (window.location.protocol === 'http:' || window.location.protocol === 'https:') &&
 		'serviceWorker' in navigator) {
 		window.navigator.serviceWorker.register('sw.js').catch(function () { /* 注册失败忽略 */ });
 	}

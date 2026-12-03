@@ -10,31 +10,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { pushToast, setField, setFontSource, store } from './store.js';
-import { FontStore, Font, loadLocalBuffer, sanitizeFontURL, FONT_WEIGHT_NUM } from './core/index.js';
+import { FontStore, Font, loadLocalBuffer, sanitizeFontURL, FONT_WEIGHT_NUM, MAX_NAME, FONT_TAG_LIMITS, parseTags, collectTags, filterAndSortFonts, fontSourceInfo, previewFontStack, validateFontFile, publishFileName } from './core/index.js';
 import { sharedClient } from './ipc/client.ts';
 import { OpIcon } from './OpIcon.jsx';
 import { FontUrlField } from './FontUrlField.jsx';
-import { FontRow } from './FontRow.jsx';
 import { FontCurrent } from './FontCurrent.jsx';
 import { FontPreviewInput } from './FontPreviewInput.jsx';
 import { SystemFontSelect } from './SystemFontSelect.jsx';
 import { LocalFontControls } from './LocalFontControls.jsx';
-
-const FONT_EXT_RE = /\.(ttf|otf|woff2?)$/i;
-const MAX_FONT_SIZE = 20 * 1024 * 1024;
-const MAX_NAME = 30;
-/* 标签上限与 Go 端 maxTagRunes/maxFontTags 一致 */
-const FONT_TAG_LIMITS = { per: 20, total: 8 };
-
-function parseTags(text) {
-	return String(text || '')
-		.split(/[,，\s]+/)
-		.map(function (t) { return t.trim(); })
-		.filter(Boolean)
-		.slice(0, FONT_TAG_LIMITS.total)
-		.map(function (t) { return t.slice(0, FONT_TAG_LIMITS.per); });
-}
-
+import { LocalFontList } from './LocalFontList.jsx';
 
 function makeId() {
 	return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -51,8 +35,6 @@ function previewCapable() {
 /* 仅 http(s) 服务模式下才可发布到服务端 font/（file:// 无服务可写；桌面端不需要） */
 var isHttp = typeof window !== 'undefined' && !!window.location &&
 	(window.location.protocol === 'http:' || window.location.protocol === 'https:');
-
-var FONT_TYPE_EXT = { 'font/ttf': '.ttf', 'font/otf': '.otf', 'font/woff': '.woff', 'font/woff2': '.woff2' };
 
 export function FontManager() {
 	const dispatch = useDispatch();
@@ -107,30 +89,6 @@ export function FontManager() {
 
 	function refreshFonts(next) {
 		setFonts(next || []);
-	}
-
-	function currentName() {
-		if (current.type === 'local') {
-			var hit = fonts.filter(function (f) { return f.id === current.id; })[0];
-			return hit ? hit.name : '本地字体';
-		}
-		if (current.type === 'system') return current.name || '系统字体';
-		if (current.type === 'url') return '网络字体';
-		return '系统默认字体';
-	}
-
-	function currentTag() {
-		if (current.type === 'local') return '本地';
-		if (current.type === 'system') return '系统';
-		if (current.type === 'url') return '网络';
-		return '系统';
-	}
-
-	/* 预览字样输入框用当前生效字体渲染：默认系统楷体，网络 / 本地 / 系统走注入 */
-	function previewFontStack() {
-		var s = config.FontSource || { type: 'default' };
-		if (s.type === 'system' && s.name) return "'" + s.name + "', var(--font-kai)";
-		return s.type === 'default' ? 'var(--font-kai)' : "'ziti', var(--font-kai)";
 	}
 
 	/* 预览：为每个本地字体注入独立 family（浏览器 IndexedDB / 桌面内核文件），卸载时移除 */
@@ -246,8 +204,8 @@ export function FontManager() {
 			function tick(r) { doneCount++; setImporting(doneCount + '/' + files.length); return r; }
 			var tasks = files.map(function (file) {
 				var name = String(file.name || '');
-				if (!FONT_EXT_RE.test(name)) return Promise.resolve({ ok: false, name: name, reason: '格式不支持' }).then(tick);
-				if (file.size > MAX_FONT_SIZE) return Promise.resolve({ ok: false, name: name, reason: '超过 20MB' }).then(tick);
+				var vcheck = validateFontFile(name, file.size);
+				if (!vcheck.ok) return Promise.resolve({ ok: false, name: name, reason: vcheck.reason }).then(tick);
 				var label = name.replace(/\.[^.]+$/, '') || '未命名字体';
 				return sharedClient().addFont(file, name, label)
 					.then(function (entry) { return { ok: true, entry: entry }; })
@@ -283,8 +241,8 @@ export function FontManager() {
 		function tick(r) { doneCount++; setImporting(doneCount + '/' + files.length); return r; }
 		var browserTasks = files.map(function (file) {
 			var name = String(file.name || '');
-			if (!FONT_EXT_RE.test(name)) return Promise.resolve({ ok: false, name: name, reason: '格式不支持' }).then(tick);
-			if (file.size > MAX_FONT_SIZE) return Promise.resolve({ ok: false, name: name, reason: '超过 20MB' }).then(tick);
+			var vcheck = validateFontFile(name, file.size);
+			if (!vcheck.ok) return Promise.resolve({ ok: false, name: name, reason: vcheck.reason }).then(tick);
 			var id = makeId();
 			var meta = { id: id, name: name.replace(/\.[^.]+$/, '') || '未命名字体', size: file.size };
 			return FontStore.put({ id: id, name: meta.name, size: file.size, blob: file })
@@ -382,11 +340,7 @@ export function FontManager() {
 		setBusy(true);
 		FontStore.get(f.id).then(function (entry) {
 			if (!entry || !entry.blob) throw new Error('字体二进制不可读');
-			var ext = entry.blob.type && FONT_TYPE_EXT[entry.blob.type] ? FONT_TYPE_EXT[entry.blob.type] : '.ttf';
-			var fromName = String(f.name || '').trim().replace(/[^A-Za-z0-9._-]/g, '_').replace(/\.[A-Za-z0-9]+$/, '');
-			if (!fromName || /^_+$/.test(fromName)) fromName = String(f.id || 'font').replace(/[^A-Za-z0-9._-]/g, '');
-			var base = (fromName || 'font').slice(0, 40);
-			var name = base + ext;
+			var name = publishFileName(f.name, f.id, entry.blob.type);
 			return fetch('/api/fonts', {
 				method: 'POST',
 				headers: { 'X-Filename': encodeURIComponent(name), 'X-Label': encodeURIComponent(f.name || name) },
@@ -406,34 +360,19 @@ export function FontManager() {
 
 	/* 标签筛选后的全部标签（去重，按出现顺序） */
 	var allTags = useMemo(function () {
-		var seen = {};
-		var out = [];
-		fonts.forEach(function (f) {
-			(f.tags || []).forEach(function (t) {
-				if (!seen[t]) { seen[t] = true; out.push(t); }
-			});
-		});
-		return out;
+		return collectTags(fonts);
 	}, [fonts]);
 
 	/* 搜索 + 排序后的可见列表 */
 	var visibleFonts = useMemo(function () {
-		var q = searchValue.trim().toLowerCase();
-		var list = fonts.filter(function (f) {
-			if (tagFilter && (f.tags || []).indexOf(tagFilter) < 0) return false;
-			if (!q) return true;
-			return f.name.toLowerCase().indexOf(q) >= 0;
-		});
-		var sorted = list.slice();
-		if (sortBy === 'name') {
-			sorted.sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); });
-		} else if (sortBy === 'size') {
-			sorted.sort(function (a, b) { return (b.size || 0) - (a.size || 0); });
-		} else if (sortBy === 'enabled') {
-			sorted.sort(function (a, b) { return ((b.disabled ? 0 : 1) - (a.disabled ? 0 : 1)) || a.name.localeCompare(b.name, 'zh'); });
-		}
-		return sorted;
+		return filterAndSortFonts(fonts, { q: searchValue, tagFilter: tagFilter, sortBy: sortBy });
 	}, [fonts, searchValue, sortBy, tagFilter]);
+
+	/* 进入标签编辑：记录目标 id 并把现有标签拼成输入文本 */
+	function startTagEdit(id, text) {
+		setTagEditingId(id);
+		setTagValue(text);
+	}
 
 	/* 提交标签编辑：桌面走 IPC，浏览器改本地 meta */
 	function commitTag(f) {
@@ -482,20 +421,23 @@ export function FontManager() {
 		dispatch(setField({ key: 'PreviewText', value: e.target.value }));
 	}
 
+	/* 当前生效来源的展示名 / 分组标签（core/font-rules.js） */
+	var sourceInfo = fontSourceInfo(config.FontSource, fonts);
+
 	return (
 		<section className="rp-group">
 			<h3 className="rp-group-title">字体管理</h3>
 
 			<FontCurrent
-				name={currentName()}
-				tag={currentTag()}
+				name={sourceInfo.name}
+				tag={sourceInfo.tag}
 				isDefault={current.type === 'default'}
 				onReset={resetDefault}
 			/>
 
 			<FontPreviewInput
 				value={config.PreviewText}
-				family={previewFontStack()}
+				family={previewFontStack(config.FontSource)}
 				weight={FONT_WEIGHT_NUM[config.FontWeight] || 400}
 				onChange={function (v) { onPreviewText({ target: { value: v } }); }}
 			/>
@@ -529,43 +471,35 @@ export function FontManager() {
 					/>
 
 					{visibleFonts.length === 0 ? null : (
-					<ul className="rp-font-list">
-					{visibleFonts.map(function (f) {
-						var isActive = current.type === 'local' && current.id === f.id;
-						return (
-							<FontRow
-								key={f.id}
-								f={f}
-								isActive={isActive}
-								previewText={config.PreviewText}
-								maxName={MAX_NAME}
-								tagLimit={FONT_TAG_LIMITS.total}
-								isHttp={isHttp}
-								online={online}
-								busy={busy}
-								tagEditing={tagEditingId === f.id}
-								renaming={renamingId === f.id}
-								deleting={deletingId === f.id}
-								onApply={function () { applyLocal(f); }}
-								onStartTagEdit={function (d) { setTagEditingId(d.id); setTagValue((d.tags || []).join('，')); }}
-								onPublish={function () { publishFont(f); }}
-								onToggleEnabled={function () { toggleEnabled(f); }}
-								onStartRename={function () { startRename(f); }}
-								onCommitRename={function () { commitRename(f); }}
-								onCancelRename={function () { setRenamingId(null); }}
-								renameValue={renameValue}
-								onRenameChange={setRenameValue}
-								onCommitTag={function () { commitTag(f); }}
-								onCancelTag={function () { setTagEditingId(null); }}
-								tagValue={tagValue}
-								onTagChange={setTagValue}
-								onStartDelete={function () { setDeletingId(f.id); }}
-								onConfirmDelete={function () { removeFont(f); }}
-								onCancelDelete={function () { setDeletingId(null); }}
-							/>
-						);
-					})}
-						</ul>
+						<LocalFontList
+							fonts={visibleFonts}
+							current={current}
+							previewText={config.PreviewText}
+							maxName={MAX_NAME}
+							tagLimit={FONT_TAG_LIMITS.total}
+							isHttp={isHttp}
+							online={online}
+							busy={busy}
+							tagEditingId={tagEditingId}
+							renamingId={renamingId}
+							deletingId={deletingId}
+							renameValue={renameValue}
+							tagValue={tagValue}
+							onApply={applyLocal}
+							onStartTagEdit={startTagEdit}
+							onPublish={publishFont}
+							onToggleEnabled={toggleEnabled}
+							onStartRename={startRename}
+							onCommitRename={commitRename}
+							onCancelRename={function () { setRenamingId(null); }}
+							onRenameChange={setRenameValue}
+							onCommitTag={commitTag}
+							onCancelTag={function () { setTagEditingId(null); }}
+							onTagChange={setTagValue}
+							onStartDelete={function (id) { setDeletingId(id); }}
+							onConfirmDelete={removeFont}
+							onCancelDelete={function () { setDeletingId(null); }}
+						/>
 					)}
 				</div>
 			) : (

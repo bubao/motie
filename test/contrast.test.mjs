@@ -96,3 +96,21 @@ for (const [themeName, vars] of [['light', light], ['dark', dark]]) {
 assert.strictEqual(failed, 0, failed + ' 组对比度低于 AA 4.5');
 console.log('');
 console.log('对比度检查通过（明 / 暗两套主题，正文与按钮均 ≥4.5）');
+
+/* 打印白底回归：@media print 的 html[data-theme] 覆盖块必须用 !important。
+ * 该块与暗色定义同特异性（html + 一个属性选择器），只靠源码顺序取胜时，
+ * 一旦 dark 定义被后加载（如构建产物顺序变化）打印就会输出深色纸张；
+ * !important 使打印覆盖恒胜（2026-12-03 修复，Chrome 实测对照验证）。 */
+const printStart = css.indexOf('@media print');
+assert.ok(printStart >= 0, 'main.css 缺少 @media print');
+const printBlock = css.slice(printStart);
+const overrideStart = printBlock.indexOf('html[data-theme] {');
+assert.ok(overrideStart >= 0, '@media print 内缺少 html[data-theme] 变量覆盖块');
+const overrideEnd = printBlock.indexOf('\n}', overrideStart);
+const override = printBlock.slice(overrideStart, overrideEnd < 0 ? printBlock.length : overrideEnd);
+const decls = override.match(/--[\w-]+\s*:\s*[^;]+;/g) || [];
+assert.ok(decls.length > 0, '打印变量覆盖块为空');
+for (const d of decls) {
+	assert.ok(/!\s*important/.test(d), '打印覆盖声明缺少 !important（会被同权重的暗色定义压过）：' + d.trim());
+}
+console.log('打印变量覆盖检查通过（' + decls.length + ' 条均带 !important）');

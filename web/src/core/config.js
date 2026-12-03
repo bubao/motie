@@ -531,10 +531,12 @@ export const ConfigSchema = {
 /*
  * 桌面端偏好键：与 Go internal/domain.Config 字段一一对应（DefaultPort / BindAddr 由内核管理，不在前端 Schema）。
  * 桌面端这部分以 Go 配置服务为 SSOT（PUT /api/config），其余内容 / UI 字段仍走 localStorage。
+ * ResourceMode（cdn / local）不入此列：它是构建期注入 + 本地偏好，不需要跨设备同步，
+ * 由 web/src/core/config.js DEFAULTS 与 window.ZITIE_BOOT 负责，Go 侧不感知。
  */
 export const PREFS_KEYS = [
 	'Theme', 'Template', 'ZgType', 'InkColor', 'InkAlpha', 'FontWeight',
-	'fontURL', 'FontSource', 'ResourceMode', 'Page', 'Margin'
+	'fontURL', 'FontSource', 'Page', 'Margin'
 ];
 
 /* 摘出偏好子集（供 IPC setConfig 传输） */

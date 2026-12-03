@@ -21,6 +21,8 @@ import type {
 	WorkspaceFile,
 } from '../generated/types';
 import samples from '../generated/samples.json';
+/* 跨端常量镜像（typegen 从 internal/config 生成）：默认端口 / 绑定地址 / 应用标识 */
+import meta from '../generated/meta.json';
 /* 契约对齐（U6）：本地模式与 Go 内核返回同一形状——config 只回偏好白名单，
  * 与 internal/api/handlers_config.go 的 domain.Config 一致。 */
 import { pickPrefs } from '../core/config.js';
@@ -291,6 +293,8 @@ export class MockTransport implements Transport {
 		}
 		if (path.startsWith('/api/presets/')) {
 			const name = decodeURIComponent(path.slice('/api/presets/'.length));
+			/* 与 workspace.PresetService.Save 同规：非法名拒绝（ErrBadName → 400） */
+			if (!isValidPresetName(name)) throw new ApiError(400, '预设名称无效');
 			this.presets.set(name, body);
 			this.persist();
 			return { ok: 'true' } as unknown as T;
@@ -303,7 +307,7 @@ export class MockTransport implements Transport {
 		if (path.startsWith('/api/fonts/')) {
 			const id = decodeURIComponent(path.slice('/api/fonts/'.length));
 			const i = this.userFonts.findIndex((f) => f.entry.id === id);
-			if (i < 0) throw new ApiError(404, 'mock: 字体不存在');
+			if (i < 0) throw new ApiError(404, '字体不存在');
 			this.userFonts.splice(i, 1);
 			return { ok: 'true' } as unknown as T;
 		}
@@ -319,9 +323,26 @@ export class MockTransport implements Transport {
 	async postMultipart<T>(path: string, form: FormData): Promise<T> {
 		this.fail('POST', path);
 		if (path === '/api/pdf/build') {
-			const name = String(form.get('filename') || '');
+			/* 与 internal/api/handlers_export.go handlePDFBuild 同序：
+			 * filename → width_mm → height_mm → page 数量 → JPEG 头，任一不合法即 400。 */
+			const name = String(form.get('filename') || '').trim();
+			if (!name) throw new ApiError(400, '缺少文件名（filename）');
+			const widthMM = Number(String(form.get('width_mm') || '').trim());
+			if (!Number.isFinite(widthMM) || widthMM <= 0) throw new ApiError(400, '纸张宽度非法（width_mm）');
+			const heightMM = Number(String(form.get('height_mm') || '').trim());
+			if (!Number.isFinite(heightMM) || heightMM <= 0) throw new ApiError(400, '纸张高度非法（height_mm）');
+			const parts = form.getAll('page');
+			if (parts.length === 0) throw new ApiError(400, '没有页面图像（page）');
+			for (let i = 0; i < parts.length; i++) {
+				const part = parts[i];
+				const buf = part instanceof Blob ? await part.arrayBuffer() : null;
+				const head = buf && buf.byteLength >= 2 ? new Uint8Array(buf) : null;
+				if (!head || head[0] !== 0xff || head[1] !== 0xd8) {
+					throw new ApiError(400, `第 ${i + 1} 页不是 JPEG 图像`);
+				}
+			}
 			this.pdfs.push(name);
-			this.pdfPages = Number(form.get('count') || 0);
+			this.pdfPages = parts.length;
 			return { ok: 'true', path: `/mock/export/${name}` } as unknown as T;
 		}
 		throw new ApiError(404, `mock: unhandled POST(multipart) ${path}`);
@@ -364,23 +385,28 @@ export class MockTransport implements Transport {
 		}
 		if (path === '/api/fonts/rename') {
 			const req = parseJSONBody<{ id?: string; name?: string }>(body);
+			/* 与 internal/api/handlers_fonts.go 同序：先校 id 非空（→ invalid json），再查存在性 */
+			if (!String(req.id || '').trim()) throw new ApiError(400, 'invalid json');
 			const hit = this.userFonts.find((f) => f.entry.id === req.id);
-			if (!hit) throw new ApiError(404, 'mock: 字体不存在');
+			if (!hit) throw new ApiError(404, '字体不存在');
 			hit.entry.name = String(req.name || '');
 			return { ok: 'true' } as unknown as T;
 		}
 		if (path === '/api/fonts/tags') {
 			const req = parseJSONBody<{ id?: string; tags?: string[] }>(body);
+			if (!String(req.id || '').trim()) throw new ApiError(400, 'invalid json');
 			const hit = this.userFonts.find((f) => f.entry.id === req.id);
-			if (!hit) throw new ApiError(404, 'mock: 字体不存在');
+			if (!hit) throw new ApiError(404, '字体不存在');
 			hit.entry.tags = Array.isArray(req.tags) ? req.tags.map(String) : [];
 			return { ok: 'true' } as unknown as T;
 		}
 		if (path === '/api/presets/rename') {
 			const req = parseJSONBody<{ old?: string; new?: string }>(body);
+			/* 与 workspace.PresetService.Rename 同序：先校新名（ErrBadName → 400），再查原存在性，最后冲突 */
+			if (!isValidPresetName(String(req.new || ''))) throw new ApiError(400, '预设名称无效');
 			const data = this.presets.get(String(req.old));
-			if (data === undefined) throw new ApiError(404, 'mock: 预设不存在');
-			if (this.presets.has(String(req.new))) throw new ApiError(409, 'mock: 已存在同名预设');
+			if (data === undefined) throw new ApiError(404, '预设不存在');
+			if (this.presets.has(String(req.new))) throw new ApiError(409, `预设「${String(req.new)}」已存在`);
 			this.presets.delete(String(req.old));
 			this.presets.set(String(req.new), data);
 			this.persist();
@@ -398,8 +424,10 @@ export class MockTransport implements Transport {
 		}
 		if (path === '/api/library/favorite') {
 			const req = parseJSONBody<{ id?: number; favorite?: boolean }>(body);
+			/* 与 handleLibraryFavorite 同序：id <= 0 先 400，再查库 */
+			if (Number(req.id) <= 0) throw new ApiError(400, 'id is required');
 			const hit = this.documents.find(function (d) { return d.id === Number(req.id); });
-			if (!hit) throw new ApiError(404, 'mock: document not found');
+			if (!hit) throw new ApiError(404, 'document not found');
 			hit.favorite = Boolean(req.favorite);
 			this.documents.sort(function (a, b) {
 				if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
@@ -493,6 +521,14 @@ export class MockTransport implements Transport {
 }
 
 /* ---------------- 领域客户端 ---------------- */
+
+/* 预设名规则与 internal/workspace/presets.go::validName 同源：
+ * 非空 / 首尾无空白 / ≤ 60 字（rune）/ 不含斜杠、反斜杠与 NUL。 */
+function isValidPresetName(name: string): boolean {
+	if (!name.trim() || name !== name.trim()) return false;
+	if ([...name].length > 60) return false;
+	return !/[\/\\\x00]/.test(name);
+}
 
 function parseJSONBody<T>(body: unknown): T {
 	if (typeof body === 'string') {
@@ -724,10 +760,11 @@ export type BackendKind = 'http' | 'mock';
 
 /** 本机内核端口记忆键：设置页「接入」可手动固定，detectBackend 启动时优先探测。 */
 export const BACKEND_PORT_KEY = 'zitie.backend.port';
-/** 与 serve.go 的默认端口一致；导供测试与文档口径引用 */
-export const DEFAULT_BACKEND_PORT = 39130;
+/* 默认端口 / 应用标识来自 cmd/typegen 生成的契约镜像（Go internal/config 的 SSOT），
+ * 不再写字面量——改端口只需改 config.go 后跑 make generate。 */
+export const DEFAULT_BACKEND_PORT = meta.defaultPort;
 /** 与 Go 单实例探测同源：/api/config 的 app 字段必须为该值 */
-export const BACKEND_APP_NAME = 'motie';
+export const BACKEND_APP_NAME = meta.appName;
 
 function win(): any {
 	return typeof window !== 'undefined' ? window : undefined;

@@ -14,14 +14,29 @@ beforeEach(() => {
 	delete window.__MOTIE_DESKTOP__;
 });
 
-/** 按对照表发起请求（POST 走 postRaw JSON，与 client 领域方法同形）。 */
+/** 按对照表发起请求（POST JSON 走 postRaw；带 form 的 multipart 用例走 postMultipart）。 */
 async function invoke(t, c) {
+	if (c.form !== undefined) return invokeMultipart(t, c);
 	if (c.method === 'GET') return t.get(c.path);
 	if (c.method === 'DELETE') return t.del(c.path);
 	if (c.method === 'POST') {
 		return t.postRaw(c.route, JSON.stringify(c.body || {}), { 'Content-Type': 'application/json' });
 	}
 	throw new Error('不支持的方法：' + c.method);
+}
+
+/** multipart 用例：普通字段来自 c.form，page 追加 c.pageCount 个（默认 1）。 */
+async function invokeMultipart(t, c) {
+	const form = new FormData();
+	for (const [k, v] of Object.entries(c.form || {})) form.append(k, String(v));
+	const count = c.pageCount === undefined ? 1 : c.pageCount;
+	for (let i = 0; i < count; i++) {
+		const blob = c.pageKind === 'text'
+			? new Blob(['not a jpeg'], { type: 'application/octet-stream' })
+			: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+		form.append('page', blob, `page${i + 1}.jpg`);
+	}
+	return t.postMultipart(c.route, form);
 }
 
 /** 解析 mockSetup 字段，配置 mock 的触发方式。 */

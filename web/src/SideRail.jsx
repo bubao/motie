@@ -20,7 +20,8 @@ const RAIL_MAIN = [
 	{ key: 'output', name: '输出' }
 ];
 
-/* 左侧图标导航轨（U3）：宽屏可折叠为细条；窄屏由 Panel 控制抽屉。
+/* 左侧图标导航轨：导航常驻不折叠；底部折叠钮收起的是右侧设置面板（.rp-panel，见 Panel）。
+ * collapsed 仅用于折叠钮的标题 / aria-expanded 状态表达（rail 本身不再变细）。
  * onPick(key, target) 记录触发按钮供焦点返还；onToggle 折叠切换。 */
 export function SideRail({ page, collapsed, onPick, onToggle }) {
 	function railItem(item) {
@@ -43,7 +44,7 @@ export function SideRail({ page, collapsed, onPick, onToggle }) {
 	}
 
 	return (
-		<div className={'rp-rail' + (collapsed ? ' is-collapsed' : '')}>
+		<div className="rp-rail">
 			<button
 				type="button"
 				className="rp-rail-brand"

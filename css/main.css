@@ -602,21 +602,24 @@ body.custom-font .overlay-stage {
 		display: none !important;
 	}
 
-	/* 深色模式下打印仍输出亮色纸张（覆盖 data-theme 变量，特异性更高） */
+	/* 深色模式下打印仍输出亮色纸张。
+	 * 注：本块与上面 html[data-theme="dark"] 为**同特异性**（html+一个属性选择器），
+	 * 早先靠“打印块在源码更靠后”取胜；现用 !important 解除对源码顺序的依赖
+	 * （任何主题的变量定义都无法盖过打印覆盖）。 */
 	html[data-theme] {
-		--paper: #F5F2EA;
-		--sheet: #FFFEF8;
-		--ink: #23262B;
-		--ink-soft: #666D78; /* 与 --paper 对比度 ≥4.5（WCAG AA，U1） */
-		--ink-faint: #686D75;
-		--line: #E3DCCB;
-		--cinnabar: #B03A2C;
-		--cinnabar-deep: #8E2C21;
-		--shadow: 0 1px 2px rgba(35, 38, 43, .05), 0 10px 30px rgba(35, 38, 43, .07);
-		--dot: rgba(35, 38, 43, .04);
-		--ui-subtle: #F9FAFB;
-		--ui-active: #F7F7F8;
-		--ui-active-warm: #FDF3F2;
+		--paper: #F5F2EA !important;
+		--sheet: #FFFEF8 !important;
+		--ink: #23262B !important;
+		--ink-soft: #666D78 !important; /* 与 --paper 对比度 ≥4.5（WCAG AA，U1） */
+		--ink-faint: #686D75 !important;
+		--line: #E3DCCB !important;
+		--cinnabar: #B03A2C !important;
+		--cinnabar-deep: #8E2C21 !important;
+		--shadow: 0 1px 2px rgba(35, 38, 43, .05), 0 10px 30px rgba(35, 38, 43, .07) !important;
+		--dot: rgba(35, 38, 43, .04) !important;
+		--ui-subtle: #F9FAFB !important;
+		--ui-active: #F7F7F8 !important;
+		--ui-active-warm: #FDF3F2 !important;
 	}
 
 	/* 字帖（打印）：拼音格（type5）上区不显示拼音文字（四线三格占位，见 T2.1）；

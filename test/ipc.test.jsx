@@ -56,7 +56,9 @@ describe('ipc/client：mock 传输（浏览器模式）', function () {
 	it('PDF 导出：上传每页 JPEG 并记录文件名与页数', async function () {
 		const t = new MockTransport();
 		const client = createClient(t);
-		const path = await client.buildPDF('字帖.pdf', 210, 297, [new Blob(['p1']), new Blob(['p2'])]);
+		/* page 需含 JPEG SOI 魔数（与 handlePDFBuild 的 IsJPEG 校验一致，见 test/fixtures/error-paths.js） */
+		const jpeg = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+		const path = await client.buildPDF('字帖.pdf', 210, 297, [jpeg(), jpeg()]);
 		expect(path).toContain('字帖.pdf');
 		expect(t.pdfs).toEqual(['字帖.pdf']);
 		expect(t.pdfPages).toBe(2);

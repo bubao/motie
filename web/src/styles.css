@@ -163,7 +163,15 @@
 .rp-shell {
 	display: flex;
 	flex: 0 0 auto;
+	/* WebKit 的 flex item automatic minimum size 计算与 Chrome 不同：
+	 * 缺 min-width:0 时 rail 已折成 32px，shell/面板位置却不跟着收缩，表现为「侧边栏没缩回去」 */
+	min-width: 0;
 	min-height: 0;
+}
+
+/* 侧栏折叠（U3）：收起设置面板，仅留 rail 细条给预览区让位；rail 点击会自动展开 */
+.rp-shell.is-collapsed .rp-panel {
+	display: none;
 }
 
 /* rail：图标+文字导航轨（展开 64 / 折叠 32） */
@@ -932,9 +940,12 @@ select.rp-input:hover:not(:focus) {
 .rp-sample-list {
 	display: flex;
 	flex-direction: column;
-	/* 配合星标命中区外扩 3px，行间保持 ≥6px 避免热区重叠 */
+	/* 配合星标命中区外扩 3px，行间保持 ≥6px 避免热区重叠；
+	 * overflow-x:hidden 防止星标 ::after 的外扩在经典滚动条平台（Windows WebView2）
+	 * 产生多余横向滚动余量（实测 scrollWidth = clientWidth + 2） */
 	gap: 6px;
 	max-height: 260px;
+	overflow-x: hidden;
 	overflow-y: auto;
 }
 
@@ -946,6 +957,7 @@ select.rp-input:hover:not(:focus) {
 
 .rp-sample-main {
 	flex: 1;
+	width: 100%;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
@@ -982,6 +994,9 @@ select.rp-input:hover:not(:focus) {
  * 否则 WebKit 会按 min-content 撑开盒子（Chrome 下恰好不触发），长文本/长预览会溢出卡片 */
 .rp-sample-name {
 	min-width: 0;
+	width: 100%;
+	/* 长名（含无空格长串）在 WebKit 下按 min-content 撑开、溢出卡片，需可断行 */
+	overflow-wrap: break-word;
 	font-size: var(--fs-sm);
 	color: var(--ink);
 	line-height: 1.3;
@@ -989,6 +1004,7 @@ select.rp-input:hover:not(:focus) {
 
 .rp-sample-text {
 	min-width: 0;
+	width: 100%;
 	font-size: var(--fs-xs);
 	color: var(--ink-soft);
 	line-height: 1.3;
@@ -1783,9 +1799,10 @@ select.rp-input:hover:not(:focus) {
 	padding: 7px 16px;
 }
 
-/* 打印时隐藏顶栏 / rail / 面板与统计行；页码按 ShowPageNo 配置显示（T2.2） */
+/* 打印时隐藏顶栏 / rail / 面板与统计行；页码按 ShowPageNo 配置显示（T2.2）。
+ * 本文件只管 React 版壳层与预览几何（分页 / 页码定位）；全局元素（.no-print / .overlay）
+ * 与打印变量覆盖统一在 css/main.css 的 @media print 中，避免两处同权重复声明。 */
 @media print {
-	.no-print,
 	.rp-count {
 		display: none !important;
 	}
@@ -1993,6 +2010,11 @@ select.rp-input:hover:not(:focus) {
 	/* 窄屏抽屉模式下折叠态不生效：隐藏折叠钮，恢复分组与品牌布局 */
 	.rp-rail-fold {
 		display: none;
+	}
+
+	/* 窄屏面板由抽屉 transform 控制显隐，折叠态不得干预（否则抽屉打不开） */
+	.rp-shell.is-collapsed .rp-panel {
+		display: block;
 	}
 
 	/* 窄屏 = 纯图标条：隐藏文字标签，item/印章缩到 36 */
