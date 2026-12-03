@@ -60,6 +60,23 @@ func main() {
 	}
 }
 
+/* checkEmbeddedAssets 拦截「embed 空壳」：dist 目录存在但只含 .gitkeep（裸
+ * go build / go run . 时常见）会让服务正常启动、所有页面静默 404。启动前显式
+ * 校验关键产物，直接给出修复命令，避免误判为内核或端口问题。 */
+func checkEmbeddedAssets(sub fs.FS) error {
+	var missing []string
+	for _, name := range []string{"index.html", "lite/index.html"} {
+		if _, err := fs.Stat(sub, name); err != nil {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("内嵌前端产物不完整（缺 %s）：直接 go build / go run . 不会构建前端，请先运行 make build-frontend",
+		strings.Join(missing, "、"))
+}
+
 func run() error {
 	/* Windows GUI 子系统下重指标准流到父终端，保证日志可见（非 Windows 为空操作）。 */
 	attachParentConsole()
@@ -82,6 +99,9 @@ func run() error {
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
 		return fmt.Errorf("内嵌前端产物缺失（先 npm run build）：%w", err)
+	}
+	if err := checkEmbeddedAssets(sub); err != nil {
+		return err
 	}
 	a, err := app.New(app.Options{WebFS: sub, Version: Version})
 	if err != nil {
@@ -114,6 +134,11 @@ func run() error {
 		var already *AlreadyRunningError
 		if errors.As(err, &already) {
 			runPort = already.Port
+			/* 交接前校验版本：旧实例可能还在跑修复前的构建，直接开窗口会让用户
+			 * 看到旧界面并误判新版未生效（见 checkInstanceVersion）。 */
+			if verr := checkInstanceVersion(a.Version(), already.Version); verr != nil {
+				return verr
+			}
 		}
 		serveURL := windowURL(effectiveBind(*bind, a), runPort)
 		fmt.Fprintf(os.Stderr, "motie: 已有一个 motie 实例在运行（端口 %d）：%s\n", runPort, serveURL)
@@ -126,6 +151,16 @@ func run() error {
 		return werr
 	}
 	return err
+}
+
+/* checkInstanceVersion 单实例交接前的版本闸：已运行实例与当前构建版本都已知且不一致时拒绝交接，
+ * 避免把新版窗口静默接到旧版内核（用户会看到旧界面 / 旧样式，误以为打包未生效）。
+ * 任一侧版本未知（开发构建 / 旧实例未自报）时放行，保持既有兼容行为。 */
+func checkInstanceVersion(current, running string) error {
+	if current == "" || running == "" || current == running {
+		return nil
+	}
+	return fmt.Errorf("已运行实例版本 v%s 与当前 v%s 不一致；为避免显示旧版界面，请先完全退出正在运行的 Motie 后重新打开", running, current)
 }
 
 /* watchExit 窗口关闭即取消主 Context，让服务随之收尾，避免孤儿进程。

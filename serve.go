@@ -21,11 +21,13 @@ type Options struct {
 
 var ErrAlreadyRunning = errors.New("已有一个 motie 实例在运行")
 
-/* AlreadyRunningError：携带已运行实例的实际端口。
+/* AlreadyRunningError：携带已运行实例的实际端口与版本。
  * 首实例可能因默认端口被占而顺延（见 ListenAvailable），此时新进程需要知道
- * 真正提供服务的端口才能为其打开窗口，而不是只报「已在运行」。 */
+ * 真正提供服务的端口才能为其打开窗口，而不是只报「已在运行」。
+ * Version 供调用方做交接前的版本一致性校验（旧实例可能还在跑修复前的构建）。 */
 type AlreadyRunningError struct {
-	Port int
+	Port    int
+	Version string
 }
 
 func (e *AlreadyRunningError) Error() string {
@@ -36,38 +38,51 @@ func (e *AlreadyRunningError) Is(target error) bool { return target == ErrAlread
 
 const probeTimeout = 400 * time.Millisecond
 
-/* DetectRunning 探测目标端口是否已是 motie 实例（GET /api/config 的 app == "motie"）。 */
-func DetectRunning(bind string, port int) (bool, error) {
+/* InstanceInfo 描述一个已运行的 motie 实例（端口 + 自报版本）。 */
+type InstanceInfo struct {
+	Port    int
+	Version string
+}
+
+/* probeInstance 探测目标端口是否已是 motie 实例（GET /api/config 的 app == "motie"），
+ * 顺带带出其自报版本；版本缺失时按空串处理（不阻塞交接判断）。 */
+func probeInstance(bind string, port int) (InstanceInfo, bool) {
 	url := fmt.Sprintf("http://%s/api/config", net.JoinHostPort(clientHost(bind), strconv.Itoa(port)))
 	client := &http.Client{Timeout: probeTimeout}
 	resp, err := client.Get(url)
 	if err != nil {
-		return false, nil // 连接失败 = 无实例
+		return InstanceInfo{}, false // 连接失败 = 无实例
 	}
 	defer resp.Body.Close()
 	var meta struct {
-		App string `json:"app"`
+		App     string `json:"app"`
+		Version string `json:"version"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&meta); err != nil {
-		return false, nil
+		return InstanceInfo{}, false
 	}
-	return meta.App == "motie", nil
+	if meta.App != "motie" {
+		return InstanceInfo{}, false
+	}
+	return InstanceInfo{Port: port, Version: meta.Version}, true
+}
+
+/* DetectRunning 探测目标端口是否已是 motie 实例。 */
+func DetectRunning(bind string, port int) (bool, error) {
+	_, ok := probeInstance(bind, port)
+	return ok, nil
 }
 
 /* FindRunning 在 preferred..preferred+9 区间（与 ListenAvailable 同区间）探测已有的
- * motie 实例，返回其实际端口。首实例可能因默认端口被占而顺延运行，只探测首选端口
+ * motie 实例，返回其实际端口与版本。首实例可能因默认端口被占而顺延运行，只探测首选端口
  * 会漏掉它——新进程将另起一个服务并破坏单实例语义。 */
-func FindRunning(bind string, preferred int) (int, bool, error) {
+func FindRunning(bind string, preferred int) (InstanceInfo, bool, error) {
 	for p := preferred; p <= preferred+9; p++ {
-		ok, err := DetectRunning(bind, p)
-		if err != nil {
-			return 0, false, err
-		}
-		if ok {
-			return p, true, nil
+		if inst, ok := probeInstance(bind, p); ok {
+			return inst, true, nil
 		}
 	}
-	return 0, false, nil
+	return InstanceInfo{}, false, nil
 }
 
 /* ListenAvailable 从 preferred 起向后顺延（最多 10 个），返回可用 listener 与实际端口。 */
@@ -105,12 +120,12 @@ func Run(ctx context.Context, a *app.App, opts Options, onReady func(port int)) 
 		preferred = cfg.DefaultPort
 	}
 
-	runningPort, running, err := FindRunning(bind, preferred)
+	running, found, err := FindRunning(bind, preferred)
 	if err != nil {
 		return err
 	}
-	if running {
-		return &AlreadyRunningError{Port: runningPort}
+	if found {
+		return &AlreadyRunningError{Port: running.Port, Version: running.Version}
 	}
 
 	ln, port, err := ListenAvailable(bind, preferred)

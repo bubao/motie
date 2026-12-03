@@ -71,15 +71,15 @@ func freePort() (int, error) {
 }
 
 func TestFindRunningHitsPreferredPort(t *testing.T) {
-	p, cleanup := serveBody(t, `{"app":"motie"}`)
+	p, cleanup := serveBody(t, `{"app":"motie","version":"9.9.9"}`)
 	defer cleanup()
 
 	got, ok, err := FindRunning("127.0.0.1", p)
 	if err != nil {
 		t.Fatalf("FindRunning 出错：%v", err)
 	}
-	if !ok || got != p {
-		t.Fatalf("期望命中首选端口 %d，实际 ok=%v port=%d", p, ok, got)
+	if !ok || got.Port != p || got.Version != "9.9.9" {
+		t.Fatalf("期望命中首选端口 %d（版本 9.9.9），实际 ok=%v info=%+v", p, ok, got)
 	}
 }
 
@@ -93,8 +93,8 @@ func TestFindRunningScansShiftedPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindRunning 出错：%v", err)
 	}
-	if !ok || got != base+1 {
-		t.Fatalf("期望扫描到顺延端口 %d，实际 ok=%v port=%d", base+1, ok, got)
+	if !ok || got.Port != base+1 {
+		t.Fatalf("期望扫描到顺延端口 %d，实际 ok=%v info=%+v", base+1, ok, got)
 	}
 }
 
@@ -112,13 +112,13 @@ func TestFindRunningIgnoresNonMotie(t *testing.T) {
 }
 
 func TestAlreadyRunningErrorCarriesPort(t *testing.T) {
-	err := error(&AlreadyRunningError{Port: 39131})
+	err := error(&AlreadyRunningError{Port: 39131, Version: "0.0.3"})
 	if !errors.Is(err, ErrAlreadyRunning) {
 		t.Fatal("AlreadyRunningError 应匹配哨兵 ErrAlreadyRunning")
 	}
 	var target *AlreadyRunningError
-	if !errors.As(err, &target) || target.Port != 39131 {
-		t.Fatalf("errors.As 未取到端口，target=%+v", target)
+	if !errors.As(err, &target) || target.Port != 39131 || target.Version != "0.0.3" {
+		t.Fatalf("errors.As 未取到端口 / 版本，target=%+v", target)
 	}
 }
 
