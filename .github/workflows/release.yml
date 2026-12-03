@@ -33,7 +33,9 @@ jobs:
     # gate 只做检查、不需要写权限（覆盖本 workflow 顶层的 contents: write）
     permissions:
       contents: read
-    timeout-minutes: 25
+    # 注：调用可复用工作流的 job 不允许写 timeout-minutes（GitHub 解析即报
+    # “Unexpected value 'timeout-minutes'”，整个 workflow 0s 失败且无 job），
+    # 超时由 quality-gate 内部 job 自持。
 
   # ==========================================================================
   # 1) 主发版（Ubuntu）：Windows / Linux 应用二进制、便携包、deb/rpm、校验和

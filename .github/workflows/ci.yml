@@ -23,4 +23,6 @@ jobs:
     uses: ./.github/workflows/quality-gate.yml
     # 解析链含「git describe --tags」回退，需带全量历史 + tag 检出
     # （quality-gate 内固定 fetch-depth: 0 + fetch-tags: true）
-    timeout-minutes: 20
+    # 注：调用可复用工作流的 job 不允许写 timeout-minutes（GitHub 解析即报
+    # “Unexpected value 'timeout-minutes'”，整个 workflow 0s 失败且无 job），
+    # 超时由 quality-gate 内部 job 自持。
