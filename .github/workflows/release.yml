@@ -20,97 +20,20 @@ env:
 
 jobs:
   # ==========================================================================
-  # 0) 测试防线：Go 静态检查（gofmt / go vet）+ 竞态检测 + 前端构建与 Vitest
-  #    所有打包任务必须等待本 Job 通过后才会启动
+  # 0) 测试防线：与 CI 共用可复用质量闸（fmt / vet / 契约 / race / 前端构建与 Vitest），
+  #    另经 tag-name 输入启用「版本源同值」硬闸；所有打包任务等待本 Job 通过后才启动。
+  #    步骤真源：.github/workflows/quality-gate.yml（改命令只改那一处）。
   # ==========================================================================
   test:
-    name: CI Gate (fmt / vet / race / frontend tests)
-    runs-on: ubuntu-latest
+    name: CI Gate (release)
+    uses: ./.github/workflows/quality-gate.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+      tag-name: ${{ github.event.inputs.tag || github.ref_name }}
+    # gate 只做检查、不需要写权限（覆盖本 workflow 顶层的 contents: write）
+    permissions:
+      contents: read
     timeout-minutes: 25
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.2'
-          cache: true
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      # 版本源一致硬闸：tag / VERSION / package.json / package-lock.json 必须同值。
-      # goreleaser 按 tag 取版本、二进制按 VERSION 文件注入、前端按 package.json，
-      # 三者漂移会让发布「先发后败」或产出错版；此处失败即阻断后续打包。
-      - name: Assert version sources agree (tag / VERSION / package.json)
-        run: |
-          set -euo pipefail
-          tag_v="${TAG_NAME#v}"
-          file_v="$(cat VERSION)"
-          pkg_v="$(node -p "require('./package.json').version")"
-          lock_v="$(node -p "require('./package-lock.json').version")"
-          echo "[gate] tag=${tag_v} VERSION=${file_v} package.json=${pkg_v} package-lock.json=${lock_v}"
-          ok=1
-          [ "$tag_v" = "$file_v" ] || { echo "[ERROR] tag ${TAG_NAME} ≠ VERSION ${file_v}"; ok=0; }
-          [ "$file_v" = "$pkg_v" ]   || { echo "[ERROR] VERSION ${file_v} ≠ package.json ${pkg_v}"; ok=0; }
-          [ "$file_v" = "$lock_v" ]  || { echo "[ERROR] VERSION ${file_v} ≠ package-lock.json ${lock_v}"; ok=0; }
-          [ "$ok" = "1" ] || exit 1
-          echo "[gate] 版本源一致：${file_v}"
-
-      - name: Check Go formatting (gofmt)
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "[ERROR] 以下 Go 文件未通过 gofmt 格式化："
-            echo "$unformatted"
-            exit 1
-          fi
-          echo "[OK] 所有 Go 文件均符合 gofmt 规范"
-
-      - name: Run Go static analysis (go vet)
-        run: go vet ./...
-
-      - name: Check generated contract (typegen -check)
-        # 与 Makefile ci 的 check-contract 一致：DTO / 事件漂移不得拖到发版才暴露
-        run: make check-contract
-
-      - name: Run backend tests (race detector)
-        run: go test -race ./...
-
-      # 浏览器 e2e（a11y / tab-order / real-backend / sw / detect / lite）需要 headless
-      # Chrome；ubuntu-latest 镜像未预装，缺失时整层 e2e 静默跳过。
-      - name: Install Chrome (browser e2e)
-        run: |
-          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/google-chrome-stable ]; then
-            wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb
-            sudo apt-get update
-            sudo apt-get install -y /tmp/chrome.deb
-          fi
-          (google-chrome --version || google-chrome-stable --version) | sed 's/^/[release] /'
-
-      # tools/build.js 会复制 build/appicon.png → dist/icon.png，而 build/ 不入库、
-      # 图标由代码生成；缺失时构建即失败（goreleaser hooks 与 Makefile build-frontend
-      # 均已内置同一步骤）。
-      - name: Generate brand assets (appicon / app.ico / app.manifest)
-        run: make gen-assets
-
-      - name: Install frontend deps & run full tests (vendor)
-        # 先 build：smoke.test.mjs 是「构建后产物检查」（dist/ 静态完整性 + headless 直开），
-        # 且 tools/build.js 的 lite 双份产物一致性断言只在构建时触发。
-        # 用 --vendor 口径：embed 进桌面应用的正是这份 dist（goreleaser hooks 同样构建）。
-        run: |
-          npm ci
-          npm run vendor
-          npm run build -- --vendor
-          npm test
 
   # ==========================================================================
   # 1) 主发版（Ubuntu）：Windows / Linux 应用二进制、便携包、deb/rpm、校验和

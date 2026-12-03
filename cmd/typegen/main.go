@@ -56,7 +56,9 @@ func (s *srcList) Set(v string) error {
 /* 默认解析领域契约 + api 层 DTO；可用 -src 覆盖（可重复）。 */
 var srcs = srcList{paths: []string{"internal/domain", "internal/api"}}
 
-func init() { flag.Var(&srcs, "src", "Go 源码目录（可重复，默认 internal/domain,internal/api）") }
+func init() {
+	flag.Var(&srcs, "src", "Go 源码目录（可重复，默认 internal/domain,internal/api）")
+}
 
 func defaultOutDir() string {
 	wd, err := os.Getwd()
@@ -200,6 +202,7 @@ func formatNode(b *bytes.Buffer, e ast.Expr) error {
 var scalarTS = map[string]string{
 	"string":  "string",
 	"int":     "number",
+	"int64":   "number",
 	"float64": "number",
 	"bool":    "boolean",
 }
@@ -254,14 +257,15 @@ var typeOrder = []string{
 	"UpdateInfo", "UpdateAssets", "InstallResult",
 }
 
-func genTypesTS(structs map[string]structInfo, events []eventConst) []byte {
+func genTypesTS(structs map[string]structInfo, events []eventConst) ([]byte, error) {
 	var sb strings.Builder
 	sb.WriteString("// 由 cmd/typegen 从 internal/domain + internal/api 生成，请勿手改（修改 Go 结构后运行 go run ./cmd/typegen）。\n")
 	sb.WriteString("// 契约镜像：zitie.config 键名（Page/Margin/FontSource 为嵌套对象）。\n\n")
 	for _, name := range typeOrder {
 		si, ok := structs[name]
 		if !ok {
-			continue
+			/* 白名单过期：名字写错 / 结构已删时不再静默跳过，否则契约会悄悄缺接口 */
+			return nil, fmt.Errorf("typeOrder 中的 %s 在源码中不存在（白名单与 Go 结构已漂移）", name)
 		}
 		emitInterface(&sb, si, structs)
 	}
@@ -274,7 +278,18 @@ func genTypesTS(structs map[string]structInfo, events []eventConst) []byte {
 		sb.WriteString("} as const;\n\n")
 		sb.WriteString("export type EventName = typeof EVENTS[keyof typeof EVENTS];\n")
 	}
-	return []byte(sb.String())
+	out := []byte(sb.String())
+	/* 未映射的标量 / 未入白名单的嵌套结构在 tsType 里会退化为带注释的 unknown 字面量；
+	 * 生成期直接扫描该标记并硬失败，避免 types.ts 悄悄出现 any 化字段。 */
+	if i := bytes.Index(out, []byte("unknown /*")); i >= 0 {
+		end := bytes.Index(out[i:], []byte("*/"))
+		got := string(out[i:])
+		if end >= 0 {
+			got = string(out[i : i+end+2])
+		}
+		return nil, fmt.Errorf("types.ts 出现未映射类型 %s：请补 scalarTS 映射或把该结构加入 typeOrder", got)
+	}
+	return out, nil
 }
 
 /* ---------- JSON 样本 ---------- */
@@ -335,6 +350,22 @@ func genSamplesJSON(structs map[string]structInfo) []byte {
 	return append(data, '\n')
 }
 
+/* ---------- 跨端常量镜像（meta.json） ---------- */
+
+/* genMetaJSON 输出运行期常量：供 vite dev 代理、前端探测默认端口与内核标识共用，
+ * 替代原先 vite.config.mjs 用正则从 Go 源码抠端口的做法（Go 侧注释 / 声明顺序一变即取错）。
+ * Swift 壳无法在编译期读本文件，其默认地址仍写字面量，由 internal/config/server_port_parity_test.go
+ * 断言三端同值（见该测试注释）。 */
+func genMetaJSON() []byte {
+	meta := map[string]any{
+		"appName":     config.AppName(),
+		"defaultPort": config.DefaultPort,
+		"bindAddr":    config.DefaultBind,
+	}
+	data, _ := json.MarshalIndent(meta, "", "  ")
+	return append(data, '\n')
+}
+
 /* ---------- 主流程 ---------- */
 
 /* mergePackages 合并多个源码目录的解析结果；同名结构视为配置错误（不静默覆盖）。 */
@@ -364,12 +395,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "typegen:", err)
 		os.Exit(1)
 	}
-	typesTS := genTypesTS(structs, events)
+	typesTS, err := genTypesTS(structs, events)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "typegen:", err)
+		os.Exit(1)
+	}
 	samples := genSamplesJSON(structs)
+	meta := genMetaJSON()
 
 	if *checkOnly {
 		drifted := false
-		for name, want := range map[string][]byte{"types.ts": typesTS, "samples.json": samples} {
+		for name, want := range map[string][]byte{"types.ts": typesTS, "samples.json": samples, "meta.json": meta} {
 			got, err := os.ReadFile(filepath.Join(*outDir, name))
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "typegen: -check 读取 %s 失败：%v\n", name, err)
@@ -384,7 +420,7 @@ func main() {
 		if drifted {
 			os.Exit(1)
 		}
-		fmt.Println("typegen: -check 通过（types.ts / samples.json 无漂移）")
+		fmt.Println("typegen: -check 通过（types.ts / samples.json / meta.json 无漂移）")
 		return
 	}
 
@@ -392,11 +428,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "typegen:", err)
 		os.Exit(1)
 	}
-	for name, data := range map[string][]byte{"types.ts": typesTS, "samples.json": samples} {
+	for name, data := range map[string][]byte{"types.ts": typesTS, "samples.json": samples, "meta.json": meta} {
 		if err := os.WriteFile(filepath.Join(*outDir, name), data, 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "typegen: 写 %s：%v\n", name, err)
 			os.Exit(1)
 		}
 	}
-	fmt.Printf("typegen: 已生成 %s/types.ts 与 %s/samples.json\n", *outDir, *outDir)
+	fmt.Printf("typegen: 已生成 %s/types.ts、%s/samples.json 与 %s/meta.json\n", *outDir, *outDir, *outDir)
 }

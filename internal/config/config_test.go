@@ -135,14 +135,13 @@ func TestNormalizeInvalidFallsBack(t *testing.T) {
 	cfg.Theme = "blue"
 	cfg.Template = "nope"
 	cfg.ZgType = "9"
-	cfg.ResourceMode = "offline"
 	cfg.FontSource.Type = "weird"
 	cfg.DefaultPort = 0
 	cfg.BindAddr = "  "
 	got := Normalize(cfg)
 	d := DefaultConfig()
 	if got.Theme != d.Theme || got.Template != d.Template || got.ZgType != d.ZgType ||
-		got.ResourceMode != d.ResourceMode || got.FontSource.Type != d.FontSource.Type {
+		got.FontSource.Type != d.FontSource.Type {
 		t.Errorf("非法枚举未回退默认：%+v", got)
 	}
 	if got.DefaultPort != DefaultPort || got.BindAddr != DefaultBind {

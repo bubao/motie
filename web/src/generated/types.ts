@@ -28,7 +28,6 @@ export interface Config {
 	FontWeight: string;
 	fontURL: string;
 	FontSource: FontSource;
-	ResourceMode: string;
 	Page: PageSize;
 	Margin: Margin;
 	DefaultPort: number;
@@ -52,14 +51,14 @@ export interface FontEntry {
 	name: string;
 	source: string;
 	path: string;
-	size: unknown /* int64 */;
+	size: number;
 	tags: string[];
 	created_at: string;
 	enabled: boolean;
 }
 
 export interface DocumentEntry {
-	id: unknown /* int64 */;
+	id: number;
 	path: string;
 	title: string;
 	chars: number;

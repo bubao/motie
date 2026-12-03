@@ -64,8 +64,8 @@ help:
 	@echo "    make fmt              格式化 Go 代码（gofmt -l -w）"
 	@echo "    make fmt-check        只读格式检查（CI 用，未通过则报错）"
 	@echo "    make generate         生成前后端契约（typegen）"
-	@echo "    make check-contract   校验契约无漂移"
-	@echo "    make package-contract 打包前置契约：generate + check-contract"
+	@echo "    make check-contract   只读校验契约无漂移（对提交态，先于 generate 跑才有意义）"
+	@echo "    make package-contract 打包前置契约：check-contract 通过后 generate（防自证）"
 	@echo ""
 	@echo "  $(GREEN)[打包发版]$(RESET)"
 	@echo "    make gen-assets       仅生成品牌资产（appicon.png / app.ico / app.manifest）"
@@ -105,8 +105,11 @@ build: check-env build-frontend
 	@echo "$(GREEN)[OK]$(RESET) 构建完成: ./$(BIN_DIR)/$(BINARY_NAME)"
 
 # 前置 gen-assets：tools/build.js 需复制 build/appicon.png → dist/icon.png，
-# 而该图由脚本生成且 build/ 不入库（本地残留会掩盖缺失，干净环境必须先生成）
-build-frontend: gen-assets
+# 而该图由脚本生成且 build/ 不入库（本地残留会掩盖缺失，干净环境必须先生成）。
+# 前置 generate：dist 内嵌 web/src/generated/*（samples.json 参与运行时默认值），
+# 必须由当前 Go 源码生成后再打包，否则分发包会静默内嵌陈旧契约产物；
+# 同时消除 make -j 下「vite 读 generated」与「typegen 写 generated」的竞态。
+build-frontend: gen-assets generate
 	@echo "$(BLUE)[INFO]$(RESET) 编译前端静态产物 (离线 vendor 模式)..."
 	@if [ ! -d node_modules ]; then \
 		echo "   $(BLUE)[INFO]$(RESET) 安装前端依赖 (npm install)..."; \
@@ -169,9 +172,11 @@ generate:
 check-contract:
 	@go run ./cmd/typegen -check
 
-# 打包前置契约（对齐 slidev 的 package-contract）：先重新生成类型镜像再只读校验，
-# 任一失败即中止打包——防止跳过 generate 直接打包导致 embed 产物与 Go struct 漂移。
-package-contract: generate check-contract
+# 打包前置契约（对齐 slidev 的 package-contract）：**先只读校验提交态，再重新生成类型镜像**。
+# 顺序不可颠倒：typegen 非 -check 分支会先写盘，若 generate 在前，check 只是把刚写的内容
+# 读回来比对（恒通过），闸形同虚设；且 app-* 的 build-frontend-force 已内置 generate，
+# 若这里先 generate，check 同样失效。check 在前时提交态漂移会立即中止打包。
+package-contract: check-contract generate
 
 # -----------------------------------------------------------------------------
 # 打包资源
@@ -209,23 +214,27 @@ native-windows:
 
 # 打包主干由 cmd/packager 承载（版本注入键集合见 internal/buildinfo）；
 # 前置 build-frontend-force 全新全量编译后再复用，保证 embed 与分发包同源。
-package: check-env build-frontend-force gen-assets package-contract
+# package-contract 必须排在 build-frontend-force 之前：前者含只读 check（提交态漂移即中止），
+# 后者内置 generate 刷新产物并全量重建 dist——反过来会让 check 退化为自证。
+package: check-env package-contract build-frontend-force gen-assets
 	@go run ./cmd/packager --target=all --skip-frontend
 
-app-macos: check-env build-frontend-force gen-assets package-contract
+app-macos: check-env package-contract build-frontend-force gen-assets
 	@go run ./cmd/packager --target=macos --skip-frontend
 
-app-windows: check-env build-frontend-force gen-assets package-contract
+app-windows: check-env package-contract build-frontend-force gen-assets
 	@go run ./cmd/packager --target=windows --skip-frontend
 
-app-linux: check-env build-frontend-force gen-resources package-contract
+app-linux: check-env package-contract build-frontend-force gen-resources
 	@go run ./cmd/packager --target=linux --skip-frontend
 
 # 本机调试 .app：跳过 DMG / zip / 公证，直接产出 dist-desktop/Motie.app
-app: check-env build-frontend gen-assets package-contract
+app: check-env package-contract build-frontend gen-assets
 	@go run ./cmd/packager --target=macos --debug --skip-frontend
 
-goreleaser-snapshot: check-env build-frontend generate
+# 只需前置 generate：.goreleaser.yaml before hooks 会自行 npm run build -- --vendor
+# （CI release 不走本 Makefile，完全依赖 hooks），此处再 build-frontend 属重复构建。
+goreleaser-snapshot: check-env generate
 	@command -v goreleaser >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 goreleaser: https://goreleaser.com/install/"; exit 1)
 	@goreleaser release --clean --snapshot
 	@rm -f motie_windows_*.syso
@@ -239,7 +248,7 @@ release:
 release-commit:
 	@bash scripts/release.sh --commit
 
-goreleaser: check-env build-frontend generate
+goreleaser: check-env generate
 	@command -v goreleaser >/dev/null 2>&1 || (echo "$(RED)[ERROR]$(RESET) 未检测到 goreleaser: https://goreleaser.com/install/"; exit 1)
 	@goreleaser release --clean
 	@rm -f motie_windows_*.syso

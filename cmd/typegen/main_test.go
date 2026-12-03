@@ -81,7 +81,11 @@ func TestMergePackagesRejectsDuplicateStruct(t *testing.T) {
 
 func TestGeneratedTypesTSContract(t *testing.T) {
 	structs, events := mergeTest(t)
-	ts := string(genTypesTS(structs, events))
+	tsBytes, err := genTypesTS(structs, events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := string(tsBytes)
 	must := []string{
 		"export interface PageSize {",
 		"width: number;",
@@ -91,6 +95,8 @@ func TestGeneratedTypesTSContract(t *testing.T) {
 		"export interface UpdateInfo {",
 		"export interface UpdateAssets {",
 		"export interface InstallResult {",
+		"size: number;",
+		"id: number;",
 		"export const EVENTS = {",
 		"ConfigChanged: 'config.changed',",
 		"PDFSaved: 'pdf.saved',",
@@ -125,7 +131,10 @@ func TestGeneratedSamplesJSONShape(t *testing.T) {
 /* -check 的等价语义：重新生成的内容与磁盘一致；人为改动即视为漂移。 */
 func TestCheckIdempotentAndDetectsDrift(t *testing.T) {
 	structs, events := mergeTest(t)
-	wantTS := genTypesTS(structs, events)
+	wantTS, err := genTypesTS(structs, events)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "types.ts"), wantTS, 0o644); err != nil {
@@ -142,6 +151,23 @@ func TestCheckIdempotentAndDetectsDrift(t *testing.T) {
 	if string(got) == string(wantTS) {
 		t.Fatal("漂移未被发现")
 	}
+}
+
+/* 白名单过期 / 未映射标量都必须硬失败，不允许 types.ts 静默退化。 */
+func TestGenTypesTSHardFails(t *testing.T) {
+	structs, events := mergeTest(t)
+	savedOrder := typeOrder
+	typeOrder = append(append([]string{}, typeOrder...), "BogusType")
+	if _, err := genTypesTS(structs, events); err == nil {
+		t.Error("typeOrder 中存在源码没有的结构时应报错")
+	}
+	typeOrder = savedOrder
+	savedScalar := scalarTS
+	scalarTS = map[string]string{"string": "string"}
+	if _, err := genTypesTS(structs, events); err == nil {
+		t.Error("出现未映射标量（如 int64）时应报错")
+	}
+	scalarTS = savedScalar
 }
 
 func TestJSONName(t *testing.T) {

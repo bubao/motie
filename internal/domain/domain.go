@@ -50,19 +50,18 @@ type FontSource struct {
 /* ---------- 用户偏好 SSOT（JSON 落盘于 os.UserConfigDir()/motie/config.json） ---------- */
 
 type Config struct {
-	Theme        string     `json:"Theme"`
-	Template     string     `json:"Template"`
-	ZgType       string     `json:"ZgType"`
-	InkColor     string     `json:"InkColor"`
-	InkAlpha     float64    `json:"InkAlpha"`
-	FontWeight   string     `json:"FontWeight"`
-	FontURL      string     `json:"fontURL"` /* 小写：与 web/src/core/config.js 的 ConfigSchema / PREFS_KEYS / localStorage 主链一致 */
-	FontSource   FontSource `json:"FontSource"`
-	ResourceMode string     `json:"ResourceMode"`
-	Page         PageSize   `json:"Page"`
-	Margin       Margin     `json:"Margin"`
-	DefaultPort  int        `json:"DefaultPort"`
-	BindAddr     string     `json:"BindAddr"`
+	Theme       string     `json:"Theme"`
+	Template    string     `json:"Template"`
+	ZgType      string     `json:"ZgType"`
+	InkColor    string     `json:"InkColor"`
+	InkAlpha    float64    `json:"InkAlpha"`
+	FontWeight  string     `json:"FontWeight"`
+	FontURL     string     `json:"fontURL"` /* 小写：与 web/src/core/config.js 的 ConfigSchema / PREFS_KEYS / localStorage 主链一致 */
+	FontSource  FontSource `json:"FontSource"`
+	Page        PageSize   `json:"Page"`
+	Margin      Margin     `json:"Margin"`
+	DefaultPort int        `json:"DefaultPort"`
+	BindAddr    string     `json:"BindAddr"`
 }
 
 /* ---------- 服务元信息（单实例探测：GET /api/config 的 app == "motie"） ---------- */

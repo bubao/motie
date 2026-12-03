@@ -10,7 +10,6 @@
     "FontSource": {
       "type": "default"
     },
-    "ResourceMode": "cdn",
     "Page": {
       "width": 210,
       "height": 297
@@ -32,7 +31,7 @@
     "chars": 0,
     "created_at": "",
     "favorite": false,
-    "id": {},
+    "id": 0,
     "path": "",
     "title": "",
     "updated_at": ""
@@ -43,7 +42,7 @@
     "id": "",
     "name": "",
     "path": "",
-    "size": {},
+    "size": 0,
     "source": "",
     "tags": []
   },

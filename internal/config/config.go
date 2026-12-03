@@ -19,6 +19,10 @@ const (
 	DefaultBind = "127.0.0.1"
 )
 
+// AppName 返回应用标识：单实例探测 GET /api/config 的 app 字段、
+// 以及 web/src/generated/meta.json 的 appName 都取这里，避免第二处字面量。
+func AppName() string { return appName }
+
 // AppConfigDir 返回配置目录。每次实时计算（os.UserConfigDir 无共享状态，
 // 天然并发安全），从而在测试 / 多配置目录下都取到当前值。
 func AppConfigDir() (string, error) {
@@ -42,29 +46,27 @@ func ConfigPath() (string, error) {
 // 一致性由 config_test.go 跨文件断言保证。
 func DefaultConfig() domain.Config {
 	return domain.Config{
-		Theme:        "system",
-		Template:     "normal",
-		ZgType:       "3",
-		InkColor:     "cinnabar",
-		InkAlpha:     0.62,
-		FontWeight:   "normal",
-		FontSource:   domain.FontSource{Type: "default"},
-		ResourceMode: "cdn",
-		Page:         domain.PageSize{Width: 210, Height: 297},
-		Margin:       domain.Margin{Top: 5, Right: 16, Bottom: 5, Left: 16},
-		DefaultPort:  DefaultPort,
-		BindAddr:     DefaultBind,
+		Theme:       "system",
+		Template:    "normal",
+		ZgType:      "3",
+		InkColor:    "cinnabar",
+		InkAlpha:    0.62,
+		FontWeight:  "normal",
+		FontSource:  domain.FontSource{Type: "default"},
+		Page:        domain.PageSize{Width: 210, Height: 297},
+		Margin:      domain.Margin{Top: 5, Right: 16, Bottom: 5, Left: 16},
+		DefaultPort: DefaultPort,
+		BindAddr:    DefaultBind,
 	}
 }
 
 var (
-	themes        = []string{"light", "dark", "system"}
-	templates     = []string{"normal", "trace", "trace3", "lead", "rhythm", "blank"}
-	zgTypes       = []string{"1", "2", "3", "4", "5", "6", "7"}
-	inkColors     = []string{"cinnabar", "ink", "ochre"}
-	fontWeights   = []string{"normal", "bold"}
-	resourceModes = []string{"cdn", "local"}
-	fontSrcTypes  = []string{"default", "url", "local", "system"}
+	themes       = []string{"light", "dark", "system"}
+	templates    = []string{"normal", "trace", "trace3", "lead", "rhythm", "blank"}
+	zgTypes      = []string{"1", "2", "3", "4", "5", "6", "7"}
+	inkColors    = []string{"cinnabar", "ink", "ochre"}
+	fontWeights  = []string{"normal", "bold"}
+	fontSrcTypes = []string{"default", "url", "local", "system"}
 )
 
 func oneOf(v string, list []string, fallback string) string {
@@ -96,7 +98,6 @@ func Normalize(c domain.Config) domain.Config {
 	c.InkColor = oneOf(c.InkColor, inkColors, d.InkColor)
 	c.InkAlpha = clampF(c.InkAlpha, 0.15, 1)
 	c.FontWeight = oneOf(c.FontWeight, fontWeights, d.FontWeight)
-	c.ResourceMode = oneOf(c.ResourceMode, resourceModes, d.ResourceMode)
 	c.FontSource.Type = oneOf(c.FontSource.Type, fontSrcTypes, d.FontSource.Type)
 	if strings.TrimSpace(c.BindAddr) == "" {
 		c.BindAddr = d.BindAddr

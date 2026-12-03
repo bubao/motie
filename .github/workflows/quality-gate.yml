@@ -1,0 +1,129 @@
+name: Quality Gate
+
+# 可复用质量闸：CI（每次 push / PR）与 Release（发版前）共用同一套已验证命令。
+# 此前两份 workflow 各维护一份相同步骤，口径曾漂移（go vet / race / 前端构建各写各的）；
+# 收敛到这里后只改一处。被调用方仍可保持各自 job 名与 timeout。
+#
+# 用法：
+#   jobs:
+#     gate:
+#       uses: ./.github/workflows/quality-gate.yml
+#       with:
+#         ref: ${{ github.event.inputs.tag || github.ref }}   # 可选，默认用触发 ref
+#         tag-name: ${{ github.ref_name }}                    # 可选，非空则启用版本源硬闸
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: '要检出的 ref（Release 传 tag；CI 默认用触发分支）'
+        required: false
+        type: string
+      tag-name:
+        description: '发版 tag；非空时追加「tag / VERSION / package.json 同值」硬闸'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: CI Gate (fmt / vet / contract / race / frontend tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          # 解析链含「git describe --tags」回退：不拉全量历史 / tag 时会落到
+          # 硬编码兜底版本（0.0.1），与 VERSION/package.json 脱节导致测试失败。
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # 版本源一致硬闸（仅 Release 传入 tag-name 时执行）：
+      # goreleaser 按 tag 取版本、二进制按 VERSION 文件注入、前端按 package.json，
+      # 三者漂移会让发布「先发后败」或产出错版；此处失败即阻断后续打包。
+      - name: Assert version sources agree (tag / VERSION / package.json)
+        if: ${{ inputs.tag-name != '' }}
+        env:
+          TAG_NAME: ${{ inputs.tag-name }}
+        run: |
+          set -euo pipefail
+          tag_v="${TAG_NAME#v}"
+          file_v="$(cat VERSION)"
+          pkg_v="$(node -p "require('./package.json').version")"
+          lock_v="$(node -p "require('./package-lock.json').version")"
+          echo "[gate] tag=${tag_v} VERSION=${file_v} package.json=${pkg_v} package-lock.json=${lock_v}"
+          ok=1
+          [ "$tag_v" = "$file_v" ] || { echo "[ERROR] tag ${TAG_NAME} ≠ VERSION ${file_v}"; ok=0; }
+          [ "$file_v" = "$pkg_v" ]   || { echo "[ERROR] VERSION ${file_v} ≠ package.json ${pkg_v}"; ok=0; }
+          [ "$file_v" = "$lock_v" ]  || { echo "[ERROR] VERSION ${file_v} ≠ package-lock.json ${lock_v}"; ok=0; }
+          [ "$ok" = "1" ] || exit 1
+          echo "[gate] 版本源一致：${file_v}"
+
+      # 命令与 Makefile 各目标一一对应（fmt 除外：CI 只检查不写盘）。
+      # GitHub 会把失败标注在具体步骤上（聚合命令 make ci 做不到这一点）。
+      - name: Check Go formatting (gofmt)
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "[ERROR] 以下 Go 文件未通过 gofmt 格式化："
+            echo "$unformatted"
+            exit 1
+          fi
+          echo "[OK] 所有 Go 文件均符合 gofmt 规范"
+
+      - name: Run Go static analysis (go vet)
+        run: go vet ./...
+
+      - name: Check generated contract (typegen -check)
+        # 与 Makefile 的 check-contract 同一命令：DTO / 事件漂移不得拖到发版才暴露
+        run: make check-contract
+
+      - name: Run backend tests (race detector)
+        run: go test -race -count=1 ./...
+
+      # tools/build.js 会复制 build/appicon.png → dist/icon.png，而 build/ 不入库、
+      # 图标由代码生成；缺失时构建即失败（goreleaser hooks 与 Makefile build-frontend
+      # 均已内置同一步骤）。
+      - name: Generate brand assets (appicon / app.ico / app.manifest)
+        run: make gen-assets
+
+      # 浏览器 e2e（a11y / tab-order / real-backend / sw / detect / lite）需要 headless
+      # Chrome；ubuntu-latest 镜像未预装，缺失时整层 e2e 只会打印一行「未找到 Chrome」跳过，
+      # 闸形同虚设，故显式安装（对应 test/*.e2e 的 Linux 候选路径）。
+      - name: Install Chrome (browser e2e)
+        run: |
+          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/google-chrome-stable ]; then
+            wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb
+            sudo apt-get update
+            sudo apt-get install -y /tmp/chrome.deb
+          fi
+          (google-chrome --version || google-chrome-stable --version) | sed 's/^/[gate] /'
+
+      # 前端构建统一 --vendor 口径：dist/vendor 与 ZITIE_BOOT.ResourceMode=local
+      # 才是桌面分发（embed）的实际配置，测试必须跑这一份而非 CDN 模式产物
+      # （与 .goreleaser.yaml before hooks、Makefile build-frontend 保持一致）。
+      # 先 build：smoke.test.mjs 是「构建后产物检查」（dist/ 静态完整性 + headless 直开），
+      # 且 tools/build.js 的 lite 双份产物一致性断言只在构建时触发。
+      - name: Install frontend deps & build & test (vendor)
+        run: |
+          npm ci
+          npm run vendor
+          npm run build -- --vendor
+          npm test

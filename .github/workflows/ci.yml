@@ -1,8 +1,8 @@
 name: CI
 
 # 日常质量闸：master 推送与所有 PR 都跑。
-# 结构对齐 slidev-studio 的契约/发版防线：每个检查独立成具名步骤，
-# GitHub 会将失败标注在具体步骤上（聚合命令 make ci 做不到这一点）。
+# 具体步骤统一由可复用 workflow 承载（CI 与 Release 共用同一套已验证命令，避免两处漂移）：
+# .github/workflows/quality-gate.yml
 on:
   push:
     branches:
@@ -20,76 +20,7 @@ concurrency:
 jobs:
   gate:
     name: CI Gate
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/quality-gate.yml
+    # 解析链含「git describe --tags」回退，需带全量历史 + tag 检出
+    # （quality-gate 内固定 fetch-depth: 0 + fetch-tags: true）
     timeout-minutes: 20
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # 解析链含「git describe --tags」回退：不拉 tag 时开发机/CI 会落到
-          # 硬编码兜底版本（0.0.1），与 VERSION/package.json 脱节导致测试失败。
-          fetch-tags: true
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.2'
-          cache: true
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      # 命令与 Makefile 各目标一一对应（fmt 除外：CI 只检查不写盘，
-      # 前端段与 release.yml 的发版 gate 保持同一套已验证命令）。
-
-      - name: Check Go formatting (gofmt)
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "[ERROR] 以下 Go 文件未通过 gofmt 格式化："
-            echo "$unformatted"
-            exit 1
-          fi
-          echo "[OK] 所有 Go 文件均符合 gofmt 规范"
-
-      - name: Run Go static analysis (go vet)
-        run: go vet ./...
-
-      - name: Check generated contract (typegen -check)
-        run: go run ./cmd/typegen -check
-
-      - name: Run backend tests (race detector)
-        run: go test -race -count=1 ./...
-
-      # tools/build.js 会复制 build/appicon.png → dist/icon.png，而 build/ 不入库、
-      # 图标由代码生成；缺失时构建即失败（goreleaser hooks 与 Makefile build-frontend
-      # 均已内置同一步骤）。
-      - name: Generate brand assets (appicon / app.ico / app.manifest)
-        run: make gen-assets
-
-      # 浏览器 e2e（a11y / tab-order / real-backend / sw / detect / lite）需要 headless
-      # Chrome；ubuntu-latest 镜像未预装，缺失时整层 e2e 只会打印一行「未找到 Chrome」跳过，
-      # 闸形同虚设，故显式安装（对应 test/*.e2e 的 Linux 候选路径）。
-      - name: Install Chrome (browser e2e)
-        run: |
-          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/google-chrome-stable ]; then
-            wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb
-            sudo apt-get update
-            sudo apt-get install -y /tmp/chrome.deb
-          fi
-          (google-chrome --version || google-chrome-stable --version) | sed 's/^/[ci] /'
-
-      # 前端构建统一 --vendor 口径：dist/vendor 与 ZITIE_BOOT.ResourceMode=local
-      # 才是桌面分发（embed）的实际配置，测试必须跑这一份而非 CDN 模式产物
-      # （与 .goreleaser.yaml before hooks、Makefile build-frontend 保持一致）。
-      - name: Install frontend deps & build & test (vendor)
-        run: |
-          npm ci
-          npm run vendor
-          npm run build -- --vendor
-          npm test
