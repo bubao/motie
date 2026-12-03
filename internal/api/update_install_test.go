@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -173,7 +174,12 @@ func makeFakeBundle(t *testing.T, root, exeContent string) (string, string) {
 	return exe, filepath.Join(root, "Motie.app")
 }
 
+/* 整包替换与非 bundle 拒绝都只发生在 macOS 分支：其余平台允许便携二进制原位替换，
+ * 在 Linux CI 上跑这两条会落到 unix 分支（下载/布局语义不同），故按 GOOS 跳过。 */
 func TestInstallerInstallDarwin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("仅 macOS 走 .app 整包替换分支")
+	}
 	newBin := []byte("new-binary-content")
 	archive := buildZip(t, map[string][]byte{
 		"Motie.app/Contents/MacOS/motie":        newBin,
@@ -269,7 +275,54 @@ func TestInstallerInstallChecksumMismatchKeepsTarget(t *testing.T) {
 	}
 }
 
+/* unix 便携安装（Linux 原位替换）：与 macOS 整包替换区分开，保证 Linux CI 有正向覆盖。 */
+func TestInstallerInstallUnix(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("仅 Linux 走 unix 便携替换分支")
+	}
+	newBin := append([]byte{0x7f, 'E', 'L', 'F'}, bytes.Repeat([]byte{0x90}, int(minUpdateBinarySize))...)
+	archive := buildZip(t, map[string][]byte{"motie": newBin})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/motie-0.0.6-linux-amd64.zip":
+			_, _ = w.Write(archive)
+		case "/checksums-linux.txt":
+			_, _ = fmt.Fprintf(w, "%s  motie-0.0.6-linux-amd64.zip\n", sha256Hex(archive))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	root := t.TempDir()
+	exe := filepath.Join(root, "motie")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := &Installer{
+		client:     srv.Client(),
+		currentExe: func() (string, error) { return exe, nil },
+	}
+	res, err := in.Install(context.Background(), UpdateAssets{
+		BinaryURL:   srv.URL + "/motie-0.0.6-linux-amd64.zip",
+		ChecksumURL: srv.URL + "/checksums-linux.txt",
+	}, "0.0.6")
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if res.InstalledVersion != "0.0.6" || !res.NeedRestart || res.Pending {
+		t.Fatalf("结果异常: %+v", res)
+	}
+	got, err := os.ReadFile(exe)
+	if err != nil || !bytes.Equal(got, newBin) {
+		t.Fatalf("新二进制未就位: len=%d err=%v", len(got), err)
+	}
+}
+
 func TestInstallerInstallRejectsNonBundle(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("非 .app 路径拒绝仅 macOS 语义")
+	}
 	root := t.TempDir()
 	plain := filepath.Join(root, "motie")
 	if err := os.WriteFile(plain, []byte("bin"), 0o755); err != nil {
