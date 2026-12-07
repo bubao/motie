@@ -19,6 +19,7 @@ import { ContentPanel } from '../web/src/ui/ContentPanel.jsx';
 import { OutputPanel } from '../web/src/ui/OutputPanel.jsx';
 import { LibraryPanel } from '../web/src/ui/LibraryPanel.jsx';
 import { SettingsDialog } from '../web/src/ui/SettingsDialog.jsx';
+import { UpdateNotes } from '../web/src/ui/UpdateNotes.jsx';
 import { MetaFields } from '../web/src/ui/MetaFields.jsx';
 import { GridPanel } from '../web/src/GridPanel.jsx';
 import { TextPanel } from '../web/src/TextPanel.jsx';
@@ -29,7 +30,10 @@ import { LayoutFields } from '../web/src/ui/style/LayoutFields.jsx';
 import { TemplateAdvanced } from '../web/src/ui/style/TemplateAdvanced.jsx';
 import { PracticeGallery } from '../web/src/ui/style/PracticeGallery.jsx';
 import { SourceSamples } from '../web/src/ui/content/SourceSamples.jsx';
+import { QuickForms } from '../web/src/ui/style/QuickForms.jsx';
 import App from '../web/src/App.jsx';
+import useAutoUpdateCheck from '../web/src/hooks/useAutoUpdateCheck.js';
+import { PENDING_RESTART_KEY } from '../web/src/update/pendingRestart.js';
 
 /* 内容面板 textarea ref（插入类工具容忍空 ref）；rows/pages 仅用于统计展示 */
 var emptyRef = { current: null };
@@ -38,6 +42,11 @@ function contentElement(extra) {
 }
 function renderContent(extra) {
 	return renderWithStore(contentElement(extra));
+}
+
+/* 快捷形态已归入样式页「整体风格」（S1 归位，见 doc/decision-log.md），单独渲染验证 */
+function renderQuickForms() {
+	return renderWithStore(React.createElement(QuickForms));
 }
 
 function renderWithStore(ui) {
@@ -1163,6 +1172,16 @@ describe('字帖类型 tab（P0-1 / P1-3 / P2-6 / P2-7）', function () {
 		expect(screen.getByText(/字母统计/)).toBeTruthy();
 		expect(screen.queryByText(/重复字统计/)).toBeNull();
 	});
+
+	/* S4 收尾（见 doc/decision-log.md）：统计卡默认折叠，点标题展开 */
+	it('重复字统计默认折叠，点击组标题展开', function () {
+		renderContent();
+		var title = screen.getByText(/重复字统计/).closest('.rp-ui-group-title');
+		expect(title).toBeTruthy();
+		expect(title.getAttribute('aria-expanded')).toBe('false');
+		fireEvent.click(title);
+		expect(title.getAttribute('aria-expanded')).toBe('true');
+	})
 });
 
 describe('Panel', function () {
@@ -1788,10 +1807,51 @@ describe('信息架构（P2-7）', function () {
 		try { window.localStorage.removeItem(Z.SAMPLE_FAVS_KEY); } catch (e) { /* 忽略 */ }
 	});
 
-	it('设置对话框首屏为设置导入导出', function () {
+	/* S2/S3 重组（见 doc/decision-log.md）：数据 / 接入 / 更新 / 关于 四分区顺序固定，
+	 * 分区语义由 Group 标题承担（S3 起数据两卡合一） */
+	it('设置对话框按生命周期分四区：数据 → 接入 → 更新 → 关于', function () {
 		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
-		var body = document.querySelector('.rp-ui-settings-body');
-		expect(body.firstElementChild.textContent).toContain('设置');
+		var groups = document.querySelectorAll('.rp-ui-settings-section');
+		expect(groups.length).toBe(4);
+		expect(Array.prototype.map.call(groups, function (g) { return g.getAttribute('data-settings-group'); }))
+			.toEqual(['data', 'access', 'update', 'about']);
+		var titles = Array.prototype.map.call(document.querySelectorAll('.rp-ui-group-title'), function (h) { return h.textContent; });
+		expect(titles).toEqual(['数据', '接入', '更新', '资源来源']);
+	});
+
+	it('focusGroup=access 打开时定位并聚焦「接入」组标题', function () {
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} focusGroup="access" />);
+		var sec = document.querySelector('[data-settings-group="access"]');
+		expect(sec).toBeTruthy();
+		var title = sec.querySelector('.rp-ui-group-title');
+		expect(title).toBeTruthy();
+		expect(document.activeElement).toBe(title);
+	});
+});
+
+/* 插入组归属（S1–S3，见 doc/decision-log.md）：示例库 + 笔画库同组，控笔模式整组隐藏 */
+describe('内容页插入组', function () {
+	it('混合模式：示例库搜索与列表在「插入」组内可达', function () {
+		act(function () { store.dispatch(switchMode('hanzi')); });
+		var rendered = renderContent();
+		var names = Array.prototype.map.call(rendered.container.querySelectorAll('.rp-ui-group-name'), function (n) { return n.textContent; });
+		expect(names).toContain('插入');
+		expect(document.getElementById('sampleSearch')).toBeTruthy();
+		expect(document.querySelector('.rp-sample-list')).toBeTruthy();
+	});
+
+	it('控笔模式：插入组隐藏（示例库无该模式、笔画库仅笔画模式）', function () {
+		act(function () { store.dispatch(switchMode('control')); });
+		var rendered = renderContent();
+		var names = Array.prototype.map.call(rendered.container.querySelectorAll('.rp-ui-group-name'), function (n) { return n.textContent; });
+		expect(names).not.toContain('插入');
+		expect(document.getElementById('sampleSearch')).toBeNull();
+	});
+
+	it('快捷形态已移出内容页：内容页不再渲染形态 chips', function () {
+		act(function () { store.dispatch(switchMode('hanzi')); });
+		var rendered = renderContent();
+		expect(rendered.container.querySelectorAll('.rp-scheme-btn').length).toBe(0);
 	});
 });
 
@@ -1809,7 +1869,7 @@ describe('笔画模式', function () {
 
 	it('快捷形态 chips 全局常驻（含跨模式项），当前形态高亮', function () {
 		act(function () { store.dispatch(switchMode('hanzi')); });
-		var rendered = renderContent();
+		var rendered = renderQuickForms();
 		var chips = rendered.container.querySelectorAll('.rp-scheme-btn');
 		expect(chips.length).toBe(Z.CONTENT_FORMS.length);
 		expect(Array.prototype.some.call(chips, function (c) { return c.textContent === '笔画入门'; })).toBe(true);
@@ -1817,7 +1877,7 @@ describe('笔画模式', function () {
 
 	it('套用「笔画入门」一次切换 Mode + 版式，单步撤销', function () {
 		act(function () { store.dispatch(switchMode('hanzi')); });
-		renderContent();
+		renderQuickForms();
 		fireEvent.click(screen.getByRole('button', { name: '笔画入门' }));
 		expect(store.getState().config.Mode).toBe('stroke');
 		expect(store.getState().config.Template).toBe('lead');
@@ -1831,7 +1891,7 @@ describe('笔画模式', function () {
 
 	it('套用「英文单词」：超集形态命中时，子集「英文字母」不再同时高亮', function () {
 		act(function () { store.dispatch(switchMode('english')); });
-		renderContent();
+		renderQuickForms();
 		fireEvent.click(screen.getByRole('button', { name: '英文单词' }));
 		var actives = Array.prototype.map.call(document.querySelectorAll('.rp-scheme-btn.is-active'), function (b) { return b.textContent; });
 		expect(actives).toEqual(['英文单词']);
@@ -1901,7 +1961,7 @@ describe('分享链接（web-features.md · D4）', function () {
 		expect(store.getState().ui.toasts.some(function (t) { return t.type === 'success'; })).toBe(true);
 	});
 
-	it('超长内容：不写剪贴板，提示改用导出 JSON', async function () {
+	it('超长内容：不写剪贴板，提示改用导出配置', async function () {
 		var writeText = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(window.navigator, 'clipboard', {
 			value: { writeText: writeText }, configurable: true
@@ -1912,7 +1972,23 @@ describe('分享链接（web-features.md · D4）', function () {
 		fireEvent.click(screen.getByRole('button', { name: '分享链接' }));
 		await waitFor(function () { expect(store.getState().ui.toasts.length).toBeGreaterThan(0); });
 		expect(writeText).not.toHaveBeenCalled();
-		expect(store.getState().ui.toasts.some(function (t) { return t.text.indexOf('导出 JSON') >= 0; })).toBe(true);
+		var toast = store.getState().ui.toasts.find(function (t) { return t.text.indexOf('导出配置') >= 0; });
+		expect(toast).toBeTruthy();
+		/* 一键兜底：toast 动作为「导出配置」，点击后落盘并提示导入路径 */
+		expect(toast.action && toast.action.label).toBe('导出配置');
+		var created = [];
+		var realCreate = URL.createObjectURL;
+		var realRevoke = URL.revokeObjectURL;
+		URL.createObjectURL = function (blob) { created.push(blob); return 'blob:mock'; };
+		URL.revokeObjectURL = function () {};
+		try {
+			act(function () { toast.action.onClick(); });
+		} finally {
+			URL.createObjectURL = realCreate;
+			URL.revokeObjectURL = realRevoke;
+		}
+		expect(created.length).toBe(1);
+		expect(store.getState().ui.toasts.some(function (t) { return t.text.indexOf('已导出分享 JSON') >= 0; })).toBe(true);
 	});
 
 	it('分享往返保留 number / pinyin 模式的版式与内容（P2：无独立 tab 的模式）', function () {
@@ -2212,14 +2288,14 @@ describe('预设导入导出（P-a）', function () {
 		expect(document.body.textContent).toContain('预设链接已复制（含 2 个预设）');
 	});
 
-	it('导出 JSON：下载内容含版本标记与全部预设', async function () {
+	it('导出预设 JSON：下载内容含版本标记与全部预设', async function () {
 		Z.savePreset('硬笔', presetData({ Cols: 6 }));
 		var created = [];
 		var realCreate = URL.createObjectURL;
 		URL.createObjectURL = function (blob) { created.push(blob); return 'blob:mock'; };
 		URL.revokeObjectURL = function () {};
 		gotoLayout();
-		fireEvent.click(screen.getByRole('button', { name: '导出 JSON' }));
+		fireEvent.click(screen.getByRole('button', { name: '导出预设 JSON' }));
 		await waitFor(function () { expect(created.length).toBe(1); });
 		var text = await created[0].text();
 		var data = JSON.parse(text);
@@ -2375,8 +2451,8 @@ describe('纸张底色与纹理（C-d）', function () {
 	});
 });
 
-describe('PNG 导出分辨率（C-e）', function () {
-	it('C-e 输出页分辨率滑杆：默认 144dpi，96–384 步进 48', function () {
+describe('PNG / PDF 导出分辨率（C-e）', function () {
+	it('C-e 输出页分辨率滑杆：默认 144dpi，96–384 步进 48（PDF 同档可调）', function () {
 		renderWithStore(React.createElement(OutputPanel, {
 			pdfBusy: false,
 			pdfProgress: null,
@@ -2397,6 +2473,15 @@ describe('PNG 导出分辨率（C-e）', function () {
 		expect(slider.step).toBe('48');
 		expect(store.getState().config.PngDpi).toBe(144);
 		fireEvent.change(slider, { target: { value: '288' } });
+		expect(store.getState().config.PngDpi).toBe(288);
+		/* PDF 同档：独立配置，互不影响 */
+		var pdfSlider = document.getElementById('pdfDpi');
+		expect(pdfSlider).toBeTruthy();
+		expect(pdfSlider.min).toBe('96');
+		expect(pdfSlider.max).toBe('384');
+		expect(store.getState().config.PdfDpi).toBe(144);
+		fireEvent.change(pdfSlider, { target: { value: '240' } });
+		expect(store.getState().config.PdfDpi).toBe(240);
 		expect(store.getState().config.PngDpi).toBe(288);
 	});
 });
@@ -2541,7 +2626,7 @@ describe('接入设置（设置 · U6 端口固定）', function () {
 		var rendered = openMore();
 		var input = rendered.container.querySelector('input[type="number"]');
 		expect(input).toBeTruthy();
-		/* 「更多」页现有两处本地模式文案（接入设置 / 数据备份），断言至少一处即可 */
+		/* 设置框现有两处本地模式文案（接入 / 数据备份），断言至少一处即可 */
 		expect(screen.getAllByText(/本地模式/).length).toBeGreaterThan(0);
 
 		fireEvent.change(input, { target: { value: '46079' } });
@@ -2582,26 +2667,70 @@ describe('接入设置（设置 · U6 端口固定）', function () {
 		vi.unstubAllGlobals();
 	});
 
-	it('数据备份（E3）：仅本地模式显示；http 模式隐藏', function () {
+	/* S3：配置 JSON + 完整备份四个动作收在「数据」一张卡；备份仅本地模式显示 */
+	it('数据组（S3/E3）：四动作同卡；完整备份仅本地模式显示；http 模式隐藏', function () {
 		var rendered = renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
-		function findExportBtn() {
+		/* FilePickButton 渲染为 label.rp-file-btn（原生 input 铺满），与 Button 一并匹配 */
+		function btn(name) {
 			return Array.prototype.find.call(
-				rendered.container.querySelectorAll('button'),
-				function (b) { return b.textContent.indexOf('导出完整备份') !== -1; }
+				rendered.container.querySelectorAll('button, label.rp-file-btn'),
+				function (b) { return b.textContent.indexOf(name) !== -1; }
 			) || null;
 		}
-		expect(findExportBtn()).toBeTruthy(); /* 默认 mock（本地模式）可见 */
+		var card = document.querySelector('[data-settings-group="data"] .rp-ui-group');
+		expect(card).toBeTruthy();
+		for (const name of ['导出配置', '导入配置', '导出备份', '导入备份']) {
+			expect(btn(name)).toBeTruthy();
+			expect(card.contains(btn(name))).toBe(true);
+		}
 		act(function () { store.dispatch(setBackendMode('http')); });
-		expect(findExportBtn()).toBeNull();
+		expect(btn('导出备份')).toBeNull(); /* http 模式无浏览器侧备份 */
+		expect(btn('导出配置')).toBeTruthy();
 		act(function () { store.dispatch(setBackendMode('mock')); }); /* 还原，避免影响后续用例 */
 		rendered.unmount();
+	});
+
+	/* S3 验收：UI 层「导出配置 → 导入配置」闭环；旧版 JSON（无 ModeStates）导入兼容 */
+	it('配置导入导出往返：导出后可再导入恢复；旧文件无 ModeStates 时清空类型记忆', async function () {
+		var created = [];
+		var realCreate = URL.createObjectURL;
+		URL.createObjectURL = function (blob) { created.push(blob); return 'blob:mock'; };
+		URL.revokeObjectURL = function () {};
+		try {
+			act(function () { store.dispatch(setContent('天地玄黄')); });
+			var rendered = renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
+			fireEvent.click(screen.getByRole('button', { name: '导出配置' }));
+			await waitFor(function () { expect(created.length).toBe(1); });
+			var text = await created[0].text();
+			expect(JSON.parse(text).Content).toBe('天地玄黄');
+
+			act(function () { store.dispatch(setContent('暂改内容')); });
+			var input = rendered.container.querySelector('input[type="file"]'); /* 数据组卡内第一个 = 配置 JSON */
+			fireEvent.change(input, { target: { files: [new window.File([text], '墨帖设置.json', { type: 'application/json' })] } });
+			await waitFor(function () { expect(store.getState().config.Content).toBe('天地玄黄'); });
+
+			/* 旧版备份 JSON（无 ModeStates）：导入后清空本机类型记忆，避免复活已丢弃状态 */
+			act(function () { store.dispatch(setField({ key: 'ModeStates', value: { hanzi: { Template: 'trace' } } })); });
+			fireEvent.change(input, { target: { files: [new window.File([JSON.stringify({ Content: '旧内容', Title: '旧标题' })], 'old.json', { type: 'application/json' })] } });
+			await waitFor(function () { expect(store.getState().config.Content).toBe('旧内容'); });
+			expect(store.getState().config.ModeStates).toEqual({});
+			rendered.unmount();
+		} finally {
+			URL.createObjectURL = realCreate;
+		}
 	});
 });
 
 /* 应用内更新（doc/desktop-architecture.md §12）：检查 → 下载安装 → 待重启。
  * spy 直接打在共享 client 上（组件每次 sharedClient() 拿的是同一实例）。 */
 describe('更新组（设置 · 应用内安装）', function () {
-	afterEach(function () { vi.restoreAllMocks(); });
+	beforeEach(function () {
+		try { window.localStorage.removeItem(PENDING_RESTART_KEY); } catch (e) { /* 忽略 */ }
+	});
+	afterEach(function () {
+		vi.restoreAllMocks();
+		try { window.localStorage.removeItem(PENDING_RESTART_KEY); } catch (e) { /* 忽略 */ }
+	});
 
 	function openUpdatePage() {
 		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
@@ -2757,5 +2886,248 @@ describe('更新组（设置 · 应用内安装）', function () {
 		} finally {
 			act(function () { store.dispatch(setBackendMode('mock')); });
 		}
+	});
+});
+
+/* 待重启状态持久化（对齐 hpic install_pending_restart，并延长到跨会话）：
+ * 安装记录写 localStorage，设置重开 / 应用重开后卡片仍在；已生效、过期、被更新版本顶替即清除。 */
+describe('待重启状态持久化（设置 · 更新）', function () {
+	beforeEach(function () {
+		try { window.localStorage.removeItem(PENDING_RESTART_KEY); } catch (e) { /* 忽略 */ }
+	});
+	afterEach(function () {
+		act(function () { store.dispatch(setBackendMode('mock')); });
+		vi.restoreAllMocks();
+		try { window.localStorage.removeItem(PENDING_RESTART_KEY); } catch (e) { /* 忽略 */ }
+	});
+
+	function openUpdatePage() {
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
+	}
+
+	function seedPending(version, installedAt, pending) {
+		window.localStorage.setItem(PENDING_RESTART_KEY, JSON.stringify({
+			version: version,
+			pending: pending !== false,
+			installed_at: installedAt || Date.now()
+		}));
+	}
+
+	it('重开设置仍显示待重启卡片，可再次触发重启并清除记录', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			seedPending('0.0.7', Date.now(), true);
+			openUpdatePage();
+			expect(document.body.textContent).toContain('已安装 v0.0.7，重启后生效');
+			expect(screen.getByRole('button', { name: '立即重启' })).toBeTruthy();
+			var restartSpy = vi.spyOn(sharedClient(), 'restartUpdate').mockResolvedValue(undefined);
+			fireEvent.click(screen.getByRole('button', { name: '立即重启' }));
+			await waitFor(function () { expect(restartSpy).toHaveBeenCalledTimes(1); });
+			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).toBe(null);
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('当前版本已等于记录版本：不显示并自动清除（重启后已生效）', function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			seedPending(__ZITIE_VERSION__, Date.now(), false);
+			openUpdatePage();
+			expect(document.body.textContent).not.toContain('已安装 v');
+			expect(screen.queryByRole('button', { name: '立即重启' })).toBeNull();
+			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).toBe(null);
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('超过 2 小时 TTL：不显示并清除', function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			seedPending('0.0.7', Date.now() - (2 * 60 * 60 * 1000 + 1000), true);
+			openUpdatePage();
+			expect(document.body.textContent).not.toContain('已安装 v0.0.7');
+			expect(screen.queryByRole('button', { name: '立即重启' })).toBeNull();
+			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).toBe(null);
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('检查到更新的版本：旧待重启记录作废', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			seedPending('0.0.7', Date.now(), true);
+			vi.spyOn(sharedClient(), 'checkUpdate').mockResolvedValue({
+				current: '0.0.6', latest: '0.0.8', newer: true,
+				assets: { binaryUrl: 'https://example.com/motie.zip' }
+			});
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.8');
+			});
+			expect(document.body.textContent).not.toContain('已安装 v0.0.7');
+			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).toBe(null);
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('检查结果与待重启版本一致：卡片保留且继续提供重启入口', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			seedPending('0.0.7', Date.now(), true);
+			vi.spyOn(sharedClient(), 'checkUpdate').mockResolvedValue({
+				current: '0.0.6', latest: '0.0.7', newer: true,
+				assets: { binaryUrl: 'https://example.com/motie.zip' }
+			});
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('发现新版本 v0.0.7');
+			});
+			expect(document.body.textContent).toContain('已安装 v0.0.7，重启后生效');
+			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).not.toBe(null);
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+});
+
+/* 版本历史（D2）：设置「更新」页折叠区，展开才拉取；对齐 hpic history tab 功能面 */
+describe('版本历史（设置 · 更新）', function () {
+	beforeEach(function () {
+		try { window.localStorage.removeItem(PENDING_RESTART_KEY); } catch (e) { /* 忽略 */ }
+	});
+	afterEach(function () {
+		act(function () { store.dispatch(setBackendMode('mock')); });
+		vi.restoreAllMocks();
+		try { window.localStorage.removeItem(PENDING_RESTART_KEY); } catch (e) { /* 忽略 */ }
+	});
+
+	function openUpdatePage() {
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
+	}
+
+	it('展开时按需拉取并渲染各版 notes；再点收起', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			var spy = vi.spyOn(sharedClient(), 'updateHistory').mockResolvedValue([
+				{ version: '0.9.0', published_at: '2026-11-20T00:00:00Z', notes: '## 新增\n- 版本历史\n' },
+				{ version: '0.8.0', published_at: '2026-11-01T00:00:00Z', notes: '修复若干问题。' }
+			]);
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '查看版本历史' }));
+			await waitFor(function () {
+				expect(spy).toHaveBeenCalledTimes(1);
+			});
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('v0.9.0');
+			});
+			expect(document.body.textContent).toContain('2026-11-20');
+			expect(document.body.textContent).toContain('版本历史'); /* notes 的 h2 文本 */
+			expect(document.querySelectorAll('.rp-update-hist-item').length).toBe(2);
+			fireEvent.click(screen.getByRole('button', { name: '收起版本历史' }));
+			expect(document.querySelector('.rp-update-hist')).toBeNull();
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('空历史：提示暂无发布记录', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			vi.spyOn(sharedClient(), 'updateHistory').mockResolvedValue([]);
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '查看版本历史' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('暂无发布记录');
+			});
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('拉取失败：显示错误文案，不渲染列表', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			vi.spyOn(sharedClient(), 'updateHistory').mockRejectedValue(new Error('GitHub 返回 503'));
+			openUpdatePage();
+			fireEvent.click(screen.getByRole('button', { name: '查看版本历史' }));
+			await waitFor(function () {
+				expect(document.body.textContent).toContain('GitHub 返回 503');
+			});
+			expect(document.querySelector('.rp-update-hist')).toBeNull();
+		} finally {
+			act(function () { store.dispatch(setBackendMode('mock')); });
+		}
+	});
+
+	it('本地模式（file://）不出现版本历史入口', function () {
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
+		expect(screen.queryByRole('button', { name: /版本历史/ })).toBeNull();
+	});
+});
+
+/* 更新说明渲染（markdown 轻渲染，不引依赖；notes 按不可信内容处理） */
+describe('更新说明 markdown 渲染', function () {
+	it('标题 / 列表 / 粗体 / 链接 / 代码块结构化渲染', function () {
+		var r = render(<UpdateNotes notes={'## 新增\n- 支持 **混排**\n- 修复 B\n\n[发布页](https://example.com/r)\n```go\nfmt.Println()\n```'} />);
+		expect(r.container.querySelector('h2').textContent).toBe('新增');
+		expect(r.container.querySelectorAll('li').length).toBe(2);
+		expect(r.container.querySelector('strong').textContent).toBe('混排');
+		var a = r.container.querySelector('a');
+		expect(a.getAttribute('href')).toBe('https://example.com/r');
+		expect(a.getAttribute('target')).toBe('_blank');
+		expect(r.container.querySelector('pre code').textContent).toBe('fmt.Println()');
+		r.unmount();
+	});
+
+	it('HTML 不被执行：按纯文本渲染', function () {
+		var r = render(<UpdateNotes notes={'<img src=x onerror="alert(1)">'} />);
+		expect(r.container.querySelector('img')).toBeNull();
+		expect(r.container.textContent).toContain('<img src=x');
+		r.unmount();
+	});
+});
+
+/* 后台静默检查更新（对齐 hpic）：挂载即查 + 10 分钟轮询，发现新版本只提醒一次 */
+describe('后台静默检查更新', function () {
+	var hostEl = React.createElement(function UpdateCheckHost() { useAutoUpdateCheck(); return null; });
+	beforeEach(function () { window.localStorage.removeItem('zitie.update-reminded'); });
+	afterEach(function () {
+		act(function () { store.dispatch(setBackendMode('mock')); });
+		vi.restoreAllMocks();
+	});
+
+	it('http 模式挂载即查：发现新版本 toast 提醒一次；同版本跨会话不再提醒', async function () {
+		act(function () { store.dispatch(setBackendMode('http')); });
+		try {
+			vi.spyOn(sharedClient(), 'checkUpdate')
+				.mockResolvedValue({ current: '0.0.5', latest: '0.0.6', newer: true, assets: {} });
+			renderWithStore(hostEl);
+			await waitFor(function () {
+				expect(store.getState().ui.toasts.some(function (t) { return t.text.indexOf('发现新版本 v0.0.6') >= 0; })).toBe(true);
+			});
+			cleanup();
+			/* 同版本第二次挂载：localStorage 已记录，不再重复提醒 */
+			var before = store.getState().ui.toasts.length;
+			renderWithStore(hostEl);
+			await new Promise(function (res) { setTimeout(res, 60); });
+			expect(store.getState().ui.toasts.length).toBe(before);
+			cleanup();
+		} finally {
+			window.localStorage.removeItem('zitie.update-reminded');
+		}
+	});
+
+	it('本地 mock 模式不触发检查', async function () {
+		var spy = vi.spyOn(sharedClient(), 'checkUpdate').mockResolvedValue({ current: '0.0.6', latest: '0.0.6', newer: false });
+		renderWithStore(hostEl);
+		await new Promise(function (res) { setTimeout(res, 40); });
+		expect(spy).not.toHaveBeenCalled();
+		cleanup();
 	});
 });

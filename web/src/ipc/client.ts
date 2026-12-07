@@ -17,6 +17,7 @@ import type {
 	FontLibrary,
 	InstallResult,
 	UpdateAssets,
+	UpdateHistoryEntry,
 	UpdateInfo,
 	WorkspaceFile,
 } from '../generated/types';
@@ -205,6 +206,8 @@ export class MockTransport implements Transport {
 	/* 检查更新响应：默认「当前即最新、无可安装资产」，与真实 Updater 无 Release 时一致。
 	 * 测试可经 setUpdateInfo 改写，驱动 install 的资产 / 版本校验分支。 */
 	private updateInfo: UpdateInfo = { current: __ZITIE_VERSION__, latest: __ZITIE_VERSION__, newer: false };
+	/* 版本历史（mock）：默认空列表，测试可经 setUpdateHistory 注入。 */
+	private updateHistoryEntries: UpdateHistoryEntry[] = [];
 	/* 路由故障注入表（测试用）：key = `${method} ${route}`，route 不含 query；
 	 * 命中即在路由处理时抛 ApiError，用来覆盖真实后端难以稳定复现的失败分支
 	 * （见 test/fixtures/error-paths.js 对照表）。 */
@@ -216,6 +219,11 @@ export class MockTransport implements Transport {
 		if (info.assets) {
 			this.updateInfo.assets = Object.assign({}, this.updateInfo.assets, info.assets);
 		}
+	}
+
+	/** 设置 mock 的版本历史（驱动「版本历史」区渲染与失败分支）。 */
+	setUpdateHistory(entries: UpdateHistoryEntry[]): void {
+		this.updateHistoryEntries = Array.isArray(entries) ? [...entries] : [];
 	}
 
 	/** 注入一条路由故障（status + 对外错误文案）。 */
@@ -272,6 +280,9 @@ export class MockTransport implements Transport {
 		}
 		if (path === '/api/update/latest') {
 			return { ...this.updateInfo } as unknown as T;
+		}
+		if (path === '/api/update/history') {
+			return this.updateHistoryEntries.map(function (e) { return { ...e }; }) as unknown as T;
 		}
 		throw new ApiError(404, `mock: unhandled GET ${path}`);
 	}
@@ -591,6 +602,8 @@ export interface MotieClient {
 	renamePreset(oldName: string, newName: string): Promise<void>;
 	/** 检查 GitHub Releases 是否有新版本（仅桌面端）。 */
 	checkUpdate(): Promise<UpdateInfo>;
+	/** 版本历史列表（最近若干正式 Release，仅桌面端）。 */
+	updateHistory(): Promise<UpdateHistoryEntry[]>;
 	/** 下载并就地安装指定版本（仅桌面端；version 须等于 latest）。 */
 	installUpdate(version: string): Promise<InstallResult>;
 	/** 重开应用使新版本生效（会关闭当前窗口/进程）。 */
@@ -726,6 +739,11 @@ class Client implements MotieClient {
 
 	async checkUpdate(): Promise<UpdateInfo> {
 		return this.transport.get<UpdateInfo>('/api/update/latest');
+	}
+
+	async updateHistory(): Promise<UpdateHistoryEntry[]> {
+		const list = await this.transport.get<UpdateHistoryEntry[]>('/api/update/history');
+		return Array.isArray(list) ? list : [];
 	}
 
 	async installUpdate(version: string): Promise<InstallResult> {

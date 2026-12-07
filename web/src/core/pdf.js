@@ -23,10 +23,8 @@ const PAGE = ContentModel.defaultPage;      /* A4（mm） */
  *
  * 2026-11 复测（5000 字 / 57 页）：PNG + jsPDF 38.9s、长任务 650ms/页（瓶颈是 jsPDF
  * 的 PNG 解码）；同条件 JPEG(0.92) 2.4s。现已改为 Go 侧组装，JPEG 直通 DCTDecode，
- * 前端只负责光栅化；PDF 固定 1.5×，PNG 由 PngDpi 控制（96–384dpi，C-e）。 */
-const SCALE = 1.5;
-/* PDF 导出基准密度（JPEG 直通 DCTDecode）；PNG 走 PngDpi 可配置（C-e） */
-const BASE_DPI = 96 * SCALE; /* 144dpi = 原 1.5× 基准 */
+ * 前端只负责光栅化；PDF / PNG 均读配置分辨率（PdfDpi / PngDpi，96–384dpi，C-e）。 */
+const SCALE = 1.5; /* 仅作缺省回退基准：PdfDpi 未设置时按 144dpi */
 
 const charFontStack = () => {
 	const custom = document.body && document.body.classList.contains('custom-font');
@@ -403,8 +401,9 @@ export const renderPages = async (config, opts) => {
 	const canvas = document.createElement('canvas');
 	const total = layout.pages.length;
 	const pages = [];
-	/* 分辨率（C-e）：PNG 读配置 PngDpi（可用 opts.dpi 覆盖，供测试 / 调用方）；PDF 保持 1.5× 基准。 */
-	const dpi = Number(opts && opts.dpi) || ((opts && opts.format === 'image/png') ? (Number(cfg.PngDpi) || 144) : BASE_DPI);
+	/* 分辨率（C-e）：PNG 读配置 PngDpi、PDF 读配置 PdfDpi（可用 opts.dpi 覆盖，供测试 / 调用方）；
+	 * 默认 144dpi（= 96dpi × 1.5）。 */
+	const dpi = Number(opts && opts.dpi) || (Number(cfg[(opts && opts.format === 'image/png') ? 'PngDpi' : 'PdfDpi']) || Math.round(96 * SCALE));
 	const pxPerMm = dpi / 25.4;
 	const mime = opts && opts.format === 'image/png' ? 'image/png' : 'image/jpeg';
 	for (let i = 0; i < total; i++) {

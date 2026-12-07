@@ -1,0 +1,8 @@
+/* 元信息字段（MetaFields）：归属样式 → 页面与元信息组（doc/feature-design-plan.md S1） */
+@use '../styles/tokens' as t;
+
+.rp-ui-meta-fields {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-2;
+}

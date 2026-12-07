@@ -298,6 +298,12 @@ if (!chromePath) {
 						page.ws.close();
 						server.close(function () { resolve(); });
 					});
+				}).catch(function (e) {
+					/* openTarget 本身失败（CDP 端口抖动 / /json/new 未回包）：记 FAIL 并放行，
+					 * 避免未处理的 rejection 拖垮整条 npm test（file:// 场景曾两次在此崩溃） */
+					failures.push('A mock+http 目标打开失败：' + (e && e.message || e));
+					console.log('  FAIL A mock+http 目标打开失败：' + (e && e.message || e));
+					server.close(function () { resolve(); });
 				});
 			});
 		});
@@ -328,6 +334,11 @@ if (!chromePath) {
 						page.ws.close();
 						server.close(function () { resolve(); });
 					});
+				}).catch(function (e) {
+					/* openTarget 本身失败：记 FAIL 并放行，绝不拖垮整条 npm test */
+					failures.push('B http 目标打开失败：' + (e && e.message || e));
+					console.log('  FAIL B http 目标打开失败：' + (e && e.message || e));
+					server.close(function () { resolve(); });
 				});
 			});
 		});
@@ -361,9 +372,15 @@ if (!chromePath) {
 					failures.push('C file:// 场景异常：' + (e && e.message || e));
 					console.log('  FAIL C file:// 场景异常：' + (e && e.message || e));
 				}).then(function () {
-					page.ws.close();
+					try { page.ws.close(); } catch (e) { /* 已关闭 */ }
 					resolve();
 				});
+			}).catch(function (e) {
+				/* openTarget 本身失败（/json/new 对 file:// 偶发不回包）：记 FAIL 并放行，
+				 * 避免未处理的 rejection 拖垮整条 npm test */
+				failures.push('C file:// 目标打开失败：' + (e && e.message || e));
+				console.log('  FAIL C file:// 目标打开失败：' + (e && e.message || e));
+				resolve();
 			});
 		});
 	});

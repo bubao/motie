@@ -129,6 +129,7 @@ type LibraryService interface {
 // Updater 为更新检查契约（查 GitHub Releases latest）。
 type UpdaterInterface interface {
 	Latest(ctx context.Context) (UpdateInfo, error)
+	History(ctx context.Context) ([]UpdateHistoryEntry, error)
 }
 
 type Deps struct {
@@ -186,6 +187,7 @@ func (s *Server) register() {
 	s.mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	s.mux.HandleFunc("PUT /api/config", s.handleConfigPut)
 	s.mux.HandleFunc("GET /api/update/latest", s.handleUpdateLatest)
+	s.mux.HandleFunc("GET /api/update/history", s.handleUpdateHistory)
 	s.mux.HandleFunc("POST /api/update/install", s.handleUpdateInstall)
 	s.mux.HandleFunc("POST /api/update/restart", s.handleUpdateRestart)
 	s.mux.HandleFunc("POST /api/shutdown", s.handleShutdown)

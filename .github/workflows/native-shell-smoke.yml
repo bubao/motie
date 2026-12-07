@@ -1,0 +1,199 @@
+name: Native Shell Smoke
+
+# 原生壳构建冒烟（独立于质量闸 quality-gate.yml，不参与 CI / Release 主链）：
+# 目的＝在真实 Linux / Windows runner 上验证壳可编译、内核可服务。
+# 触发：手动 dispatch，或发版（release published）时顺带跑一次。
+#
+# 注意（A2）：本 workflow 为草稿，尚未在 runner 上实际执行过；首次运行大概率需要按
+# 报错微调（依赖包名 / 无头起窗参数）。
+# 2026-12-07 本地预检（git archive HEAD 干净 checkout 复现）发现并已修复：内核
+# //go:embed all:dist，而 checkout 态 dist 只有 .gitkeep——直接 go build 能编译成功
+# （/api/config 仍应答）却内嵌空前端，冒烟会假通过。已补「资产生成 + vendor 构建」
+# 步骤（对齐 goreleaser before hooks / quality-gate 口径）。
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-shell-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux 壳编译 + 内核无头自检 + Xvfb 起窗
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache: false # 冒烟跑一次即弃，不缓存 Go 模块（依赖少，下载成本低）
+
+      # ubuntu-latest 现为 26.04：镜像已预装 gcc/make/pkg-config/file/curl/xvfb
+      # （出处 runner-images Ubuntu2604-Readme）；libwebkit2gtk-4.1-dev 经
+      # packages.ubuntu.com/resolute 核实存在（2.52.6-0ubuntu0.26.04.1, main）。
+      - name: 安装 GTK / WebKit 开发包
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: 编译 Linux 原生壳
+        run: native_linux/build-linux-shell.sh
+        env:
+          SHELL_OUT: ${{ github.workspace }}/build/motie-shell
+
+      - name: 校验壳产物
+        run: |
+          file build/motie-shell | grep -q "ELF"
+          test -s build/motie-shell
+
+      # 内核 //go:embed all:dist：checkout 态 dist 仅含 .gitkeep，若不先构建前端，
+      # go build 依然成功但内嵌空页面（服务可应答、窗口空白 → 冒烟假通过）。
+      # 构建口径与 goreleaser before hooks / quality-gate 一致（vendor 模式）。
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: 生成品牌资产 + 构建前端（vendor 口径，内核 embed 依赖）
+        run: |
+          go run ./scripts/gen-assets.go
+          npm ci
+          npm run vendor
+          npm run build -- --vendor
+
+      - name: 交叉编译 Linux 内核
+        run: |
+          mkdir -p build
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -o build/motie .
+          file build/motie | grep -q "ELF"
+
+      - name: 内核无头自检（MOTIE_NO_WINDOW：只起服务不拉窗）
+        run: |
+          MOTIE_NO_WINDOW=1 ./build/motie &
+          pid=$!
+          for i in $(seq 1 50); do
+            if curl -fsS --max-time 2 http://127.0.0.1:39130/api/config; then
+              kill $pid 2>/dev/null || true
+              exit 0
+            fi
+            sleep 0.2
+          done
+          kill $pid 2>/dev/null || true
+          echo "[ERROR] 内核未在 10s 内提供 /api/config" >&2
+          exit 1
+
+      - name: Xvfb 下拉起壳（内核按同目录 motie-shell 拉起窗口）
+        timeout-minutes: 3
+        env:
+          # WebKitGTK 在无 GPU / 无 D-Bus 的容器里常见的缓解项，
+          # 首跑若壳仍崩溃再按日志增减（见 hardening-todo A2）。
+          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: |
+          xvfb-run -a --server-args="-screen 0 1280x1024x24" ./build/motie &
+          pid=$!
+          for i in $(seq 1 75); do
+            if curl -fsS --max-time 2 http://127.0.0.1:39130/api/config | grep -q '"app":"motie"'; then
+              echo "[OK] 壳已拉起且内核服务就绪"
+              kill $pid 2>/dev/null || true
+              exit 0
+            fi
+            sleep 0.2
+          done
+          kill $pid 2>/dev/null || true
+          echo "[ERROR] 壳未在 15s 内拉起内核服务（冒烟口径＝壳存活 + 内核 /api/config 就绪；"
+          echo "        页面渲染结果以壳 stderr 日志为准，runner 侧无截图能力）" >&2
+          exit 1
+
+  windows:
+    name: Windows 壳编译 + 起窗自检
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # windows runner 镜像预装 .NET Core SDK 8–11（runner-images Windows2022-Readme
+      # 「.NET Core Tools」段），dotnet publish 可直接用；此步让缺 SDK 时失败点前置可见。
+      - name: 确认 .NET SDK 可用
+        shell: pwsh
+        run: dotnet --version
+
+      - name: 编译 Windows 原生壳
+        shell: pwsh
+        run: native_windows\build-windows-shell.ps1
+
+      - name: 校验壳产物
+        shell: pwsh
+        run: |
+          if (-not (Test-Path build\motie-shell.exe)) { throw "缺少 build\motie-shell.exe" }
+          $size = (Get-Item build\motie-shell.exe).Length
+          Write-Host "[OK] motie-shell.exe $([math]::Round($size/1MB,2)) MB"
+
+      # 同 Linux job：内核 embed 真实 dist 后才能验证「壳加载的页面真实存在」。
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: 生成品牌资产 + 构建前端（vendor 口径，内核 embed 依赖）
+        shell: bash
+        run: |
+          go run ./scripts/gen-assets.go
+          npm ci
+          npm run vendor
+          npm run build -- --vendor
+
+      - name: 交叉编译 Windows 内核
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED = '0'
+          go build -o build\motie.exe .
+          if (-not (Test-Path build\motie.exe)) { throw "缺少 build\motie.exe" }
+
+      # WebView2 Runtime 随镜像内 Microsoft Edge 安装附带（runner-images #9538 维护者答复），
+      # 不单独安装；首跑若壳报 runtime 缺失再补 Evergreen Bootstrapper（见 hardening-todo A2）。
+      # shell 进程需 Start-Process 分离后由轮询判断就绪。
+      - name: 拉起壳并自检服务
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          Start-Process -FilePath .\build\motie.exe
+          $ok = $false
+          for ($i = 0; $i -lt 75; $i++) {
+            try {
+              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:39130/api/config
+              if ($r.Content -match '"app":"motie"') {
+                Write-Host "[OK] 壳已拉起且内核服务就绪"
+                $ok = $true
+                break
+              }
+            } catch { Start-Sleep -Milliseconds 200 }
+          }
+          Get-Process motie, motie-shell -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) {
+            Write-Error "壳未在 15s 内拉起内核服务（渲染结果以壳输出为准，runner 无截图能力）"
+            exit 1
+          }

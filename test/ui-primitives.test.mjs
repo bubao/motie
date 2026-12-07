@@ -39,9 +39,14 @@ for (const { name, text } of all) {
 		if (text.includes('/' + f) || text.includes('./' + f) || text.includes('../' + f)) consumers.get(f).push(name);
 	}
 }
+/* 保留未接入组件（有测试覆盖、外壳暂未消费）：
+ * Menu.jsx——WKWebView 下 .rp-menu-trigger 展开指示对齐异常，设置入口已回归
+ * SideRail 底部，见 doc/decision-log.md（2026-12-07）。勿在壳内偷偷引回来。 */
+const KEPT_UNWIRED = ['Menu.jsx'];
 const dead = [];
-for (const [f, cs] of consumers) if (!cs.length) dead.push(f);
-check('ui/ 每个组件都有外部消费者（无死件）', dead.length === 0, dead.join('，'));
+for (const [f, cs] of consumers) if (!cs.length && !KEPT_UNWIRED.includes(f)) dead.push(f);
+check('ui/ 每个组件都有外部消费者（无死件，白名单 ' + KEPT_UNWIRED.join('/') + '）',
+	dead.length === 0, dead.join('，'));
 
 /* ---------- 2. z 层级契约 ---------- */
 const tokensScss = readFileSync(join(ROOT, 'web/src/styles/_tokens.scss'), 'utf8');

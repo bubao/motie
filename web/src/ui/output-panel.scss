@@ -1,17 +1,10 @@
-/* 输出面板（M4 T4.1）：元信息字段 + 输出动作区 */
+/* 输出面板（M4 T4.1）：输出动作区（元信息字段样式见 meta-fields.scss） */
 @use '../styles/tokens' as t;
 
 .rp-ui-output {
 	display: flex;
 	flex-direction: column;
 	gap: t.$space-3;
-}
-
-/* 元信息字段（MetaFields） */
-.rp-ui-meta-fields {
-	display: flex;
-	flex-direction: column;
-	gap: t.$space-2;
 }
 
 .rp-ui-text-field {
@@ -46,19 +39,7 @@
 	cursor: pointer;
 }
 
-/* 输出动作区 */
-.rp-ui-output-actions {
-	display: flex;
-	flex-direction: column;
-	gap: t.$space-2;
-}
-
-.rp-ui-output-label {
-	display: block;
-	font-size: var(--fs-sm);
-	color: var(--ink-soft);
-}
-
+/* 输出动作区（分区外壳由 Group flat 承担） */
 .rp-ui-output-primary,
 .rp-ui-output-secondary {
 	display: flex;

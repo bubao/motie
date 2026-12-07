@@ -10,16 +10,6 @@
 	background: var(--paper);
 }
 
-.rp-ui-preview-toolbar {
-	display: flex;
-	align-items: center;
-	gap: t.$space-2;
-	flex: 0 0 auto;
-	padding: t.$space-2 t.$space-4;
-	background: var(--sheet);
-	border-bottom: 1px solid var(--line);
-}
-
 .rp-ui-preview-stage {
 	position: relative;
 	flex: 1 1 auto;

@@ -5,7 +5,7 @@
  * 供 App 记录触发按钮，用于窄屏抽屉 Esc 关闭后的焦点返还。
  */
 import React from 'react';
-import { NotebookPen, LayoutTemplate, Share, BookOpenText } from 'kubai-icons-react/line';
+import { NotebookPen, LayoutTemplate, Share, BookOpenText, Settings } from 'kubai-icons-react/line';
 import './side-rail.scss';
 
 const SECTIONS = [
@@ -15,7 +15,7 @@ const SECTIONS = [
 	{ key: 'library', name: '字帖库', icon: BookOpenText }
 ];
 
-export function SideRail({ page, onChange, collapsed = false, onToggleFold }) {
+export function SideRail({ page, onChange, collapsed = false, onToggleFold, onSettings }) {
 	/* trigger 供 App 记录触发按钮（窄屏抽屉 Esc 关闭后焦点返还） */
 	function pick(key, trigger) {
 		if (onChange) onChange(key, trigger);
@@ -41,6 +41,16 @@ export function SideRail({ page, onChange, collapsed = false, onToggleFold }) {
 						</button>
 					);
 				})}
+			</div>
+			{/* 设置入口置于侧栏底部（回归旧版「更多」位置）：顶栏空间留给主题，
+			    同时避开 WKWebView 下 .rp-menu-trigger 展开指示的基线对齐问题 */}
+			<div className="rp-ui-rail-foot">
+				<button type="button" className="rp-ui-rail-item rp-ui-rail-settings" data-page="settings"
+					title="设置" aria-label="设置"
+					onClick={function (e) { if (onSettings) onSettings(e.currentTarget); }}>
+					<Settings size={22} strokeWidth={1.75} focusable="false" tabIndex={-1} aria-hidden="true" />
+					<span className="rp-ui-rail-name">设置</span>
+				</button>
 			</div>
 			<button type="button" className="rp-ui-rail-fold"
 				title={collapsed ? '展开侧栏' : '收起侧栏'}

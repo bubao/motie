@@ -83,6 +83,8 @@ type InstallResult struct {
 type Installer struct {
 	client     *http.Client
 	currentExe func() (string, error)
+	/* renameFile 是替换/回滚用的原语（默认 os.Rename），测试注入以覆盖失败回滚分支。 */
+	renameFile func(from, to string) error
 	/* postReplace 在 macOS 替换完成后执行（去 quarantine + ad-hoc 重签）；
 	 * 失败只告警不阻断（同 hpic）。测试注入记录调用。 */
 	postReplace func(appDir string) error
@@ -92,6 +94,7 @@ func newInstaller() *Installer {
 	return &Installer{
 		client:     &http.Client{Timeout: updateHTTPTimeout},
 		currentExe: os.Executable,
+		renameFile: os.Rename,
 		postReplace: func(appDir string) error {
 			_ = exec.Command("xattr", "-dr", "com.apple.quarantine", appDir).Run()
 			out, err := exec.Command("codesign", "--force", "--deep", "--sign", "-", appDir).CombinedOutput()
@@ -151,7 +154,7 @@ func (in *Installer) Install(ctx context.Context, assets UpdateAssets, version s
 
 	switch runtime.GOOS {
 	case "darwin":
-		return in.installDarwin(bundle, archiveData, version)
+		return in.installDarwin(exePath, bundle, archiveData, version)
 	case "windows":
 		return in.installWindows(exePath, archiveData, version, isZip)
 	default:
@@ -247,31 +250,46 @@ func resolveAppBundle(exePath string) (string, error) {
 	return "", fmt.Errorf("当前程序不在 .app 包内（%q），不支持自动安装，请手动下载覆盖", exePath)
 }
 
-/* installDarwin：整包替换（备份 → 移动 → 清理；失败回滚）+ 去隔离 + ad-hoc 重签。
+/* installDarwin：单二进制热替换（对齐 hpic）——发布 zip 中只提取内核可执行文件
+ * （Contents/MacOS/<base>），原子替换进 bundle，保留同目录的 Swift 壳与其他资源不动。
+ * 备份 / 回滚语义不变；替换后仍走 postReplace（去隔离 + ad-hoc 重签）。
  * bundle 已由 Install 预先解析（非 .app 布局在安装前即拒绝）。 */
-func (in *Installer) installDarwin(bundle string, archiveData []byte, version string) (InstallResult, error) {
-	parent := filepath.Dir(bundle)
-	/* 暂存目录建在同一父目录下：保证后续 rename 同卷原子，不跨设备 */
-	staging, err := os.MkdirTemp(parent, ".motie-update-*")
-	if err != nil {
-		return InstallResult{}, fmt.Errorf("创建暂存目录失败: %w", err)
-	}
-	defer os.RemoveAll(staging)
-
-	newBundle, err := extractAppBundle(archiveData, staging)
+func (in *Installer) installDarwin(exePath, bundle string, archiveData []byte, version string) (InstallResult, error) {
+	base := filepath.Base(exePath)
+	bin, err := extractBinary(archiveData, true, base)
 	if err != nil {
 		return InstallResult{}, wrapInstall("validation", err)
 	}
+	target := filepath.Join(bundle, "Contents", "MacOS", base)
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, ".motie-update-*")
+	if err != nil {
+		return InstallResult{}, fmt.Errorf("创建临时文件失败: %w", err)
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(bin); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return InstallResult{}, fmt.Errorf("写入临时文件失败: %w", err)
+	}
+	_ = tmp.Close()
+	_ = os.Chmod(tmpName, 0o755)
 
-	backup := filepath.Join(parent, "."+filepath.Base(bundle)+".old-"+strconv.FormatInt(time.Now().UnixNano(), 36))
-	if err := os.Rename(bundle, backup); err != nil {
+	rename := in.renameFile
+	if rename == nil {
+		rename = os.Rename
+	}
+	backup := filepath.Join(dir, "."+base+".old-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	if err := rename(target, backup); err != nil {
+		_ = os.Remove(tmpName)
 		return InstallResult{}, fmt.Errorf("备份旧版本失败: %w", err)
 	}
-	if err := os.Rename(newBundle, bundle); err != nil {
-		_ = os.Rename(backup, bundle)
+	if err := rename(tmpName, target); err != nil {
+		_ = rename(backup, target)
+		_ = os.Remove(tmpName) /* 回滚后清掉没换出去的暂存文件 */
 		return InstallResult{}, fmt.Errorf("替换新版本失败（已回滚）: %w", err)
 	}
-	_ = os.RemoveAll(backup)
+	_ = os.Remove(backup)
 	// 重签失败不回滚：签名问题不应让更新作废（同 hpic）
 	_ = in.postReplace(bundle)
 	return InstallResult{InstalledVersion: version, NeedRestart: true}, nil
@@ -338,62 +356,6 @@ func (in *Installer) installUnix(exePath string, archiveData []byte, version str
 /* atomicReplaceFile 以 rename 语义原子替换目标（临时文件与目标同目录，必同卷）。 */
 func atomicReplaceFile(src, dst string) error {
 	return os.Rename(src, dst)
-}
-
-/* extractAppBundle 解压 zip 整包到 dest，返回其中的 .app 目录。 */
-func extractAppBundle(archiveData []byte, dest string) (string, error) {
-	zr, err := zip.NewReader(bytes.NewReader(archiveData), int64(len(archiveData)))
-	if err != nil {
-		return "", fmt.Errorf("打开 zip 失败: %w", err)
-	}
-	var total int64
-	for _, f := range zr.File {
-		if f.UncompressedSize64 > uint64(maxUpdateBinarySize) {
-			return "", fmt.Errorf("zip 条目 %q 声明体积超过上限，已中止", f.Name)
-		}
-		total += int64(f.UncompressedSize64)
-		if total > maxUpdateDownloadSize {
-			return "", errors.New("zip 解压后总体积超过上限，已中止")
-		}
-		name := filepath.Clean(f.Name)
-		if filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
-			return "", fmt.Errorf("zip 条目 %q 含非法路径，已中止", f.Name)
-		}
-		target := filepath.Join(dest, name)
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return "", err
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return "", err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return "", err
-		}
-		werr := writeBounded(rc, target, maxUpdateBinarySize, f.Name)
-		_ = rc.Close()
-		if werr != nil {
-			_ = os.Remove(target)
-			return "", werr
-		}
-	}
-
-	entries, err := os.ReadDir(dest)
-	if err != nil {
-		return "", err
-	}
-	for _, e := range entries {
-		if e.IsDir() && strings.HasSuffix(e.Name(), ".app") {
-			appDir := filepath.Join(dest, e.Name())
-			if st, serr := os.Stat(filepath.Join(appDir, "Contents", "MacOS")); serr == nil && st.IsDir() {
-				return appDir, nil
-			}
-		}
-	}
-	return "", errors.New("压缩包内未找到含 Contents/MacOS 的 .app 应用包")
 }
 
 /*
@@ -475,22 +437,6 @@ func readBounded(r io.Reader, limit int64, name string) ([]byte, error) {
 		return nil, fmt.Errorf("条目 %q 解压后超过上限，已中止", name)
 	}
 	return data, nil
-}
-
-func writeBounded(r io.Reader, dst string, limit int64, name string) error {
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	n, err := io.Copy(f, io.LimitReader(r, limit+1))
-	if err != nil {
-		return err
-	}
-	if n > limit {
-		return fmt.Errorf("条目 %q 解压后超过上限，已中止", name)
-	}
-	return nil
 }
 
 /* validateExecutableBinary 校验负载是否为可识别的可执行格式（PE / ELF / Mach-O），

@@ -1,21 +1,20 @@
 /**
- * 内容面板（新 UI 层，M2 T2.2）：场景化字帖类型 tabs + 内容输入 + 快捷来源（示例库 / 打开 txt）
+ * 内容面板（新 UI 层，M2 T2.2）：场景化字帖类型 tabs + 内容输入 + 插入组（示例库 / 笔画库）
  * + 标题 + 内容工具 + 重复字统计。store 接线沿用 configSlice（setField / setContent / switchMode）。
- * rows / pages 由外壳按版式真源统计后传入，保证面板与预览口径一致。
+ * 版式类控件不在此页：快捷形态归样式·整体风格，元信息归样式·页面与元信息
+ * （S1 归位，见 doc/decision-log.md）。rows / pages 由外壳按版式真源统计后传入。
  */
 import React, { useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { applyFields, pushToast, setContent, setField, switchMode } from '../store.js';
+import { setContent, setField, switchMode } from '../store.js';
 import {
 	ConfigSchema,
 	ContentModel,
 	CONTROL_PATTERNS,
 	CONTROL_PATHS,
-	CONTENT_FORMS,
 	STROKE_LIBRARY,
 	STROKE_NAMES,
 	strokePath,
-	MODES,
 	MODE_NAMES
 } from '../core/index.js';
 import { Group } from './Group.jsx';
@@ -48,30 +47,6 @@ var MODE_PLACEHOLDERS = {
 	control: '输入图形字符逐行编排，如 123 或 1A2B；留空＝整版用上方图案'
 };
 
-/* 快捷形态高亮：对 apply 全字段比对（排除内容 / 标题）。
- * 子集形态会被超集形态遮蔽——如「英文字母」只声明 Mode+Template，套用「英文单词」
- * （多声明 ZgType / CharScale / EngPairCase）后两者都会命中；因此额外要求不存在
- * 另一个同样命中、且 apply 键集合严格包含本形态的形态，保证同时最多一个高亮。 */
-function formMatches(form, cfg) {
-	return Object.keys(form.apply).every(function (k) {
-		if (k === 'Content' || k === 'Title') return true;
-		var want = form.apply[k];
-		var cur = cfg[k];
-		if (want == null && cur == null) return true;
-		if (typeof want === 'number' || typeof cur === 'number') return Number(want) === Number(cur);
-		return String(want) === String(cur);
-	});
-}
-function formActive(form, cfg) {
-	if (!formMatches(form, cfg)) return false;
-	var keys = Object.keys(form.apply || {});
-	return !CONTENT_FORMS.some(function (other) {
-		if (other === form || !formMatches(other, cfg)) return false;
-		var otherKeys = Object.keys(other.apply || {});
-		return otherKeys.length > keys.length && keys.every(function (k) { return otherKeys.indexOf(k) !== -1; });
-	});
-}
-
 export function ContentPanel({ contentRef, rows, pages }) {
 	const dispatch = useDispatch();
 	const config = useSelector(function (s) { return s.config; });
@@ -91,11 +66,6 @@ export function ContentPanel({ contentRef, rows, pages }) {
 	function fieldCoalesced(key, value) {
 		dispatch(setField({ key: key, value: value }, { coalesce: true }));
 	}
-	function applyForm(form) {
-		dispatch(applyFields({ fields: Object.assign({}, form.apply || {}) }));
-		dispatch(pushToast({ type: 'success', text: '已套用「' + form.name + '」。' }));
-	}
-
 	/* 类型页签：左右方向键循环、Home / End 跳转；roving tabindex + 切换后焦点跟随（P2-6）。
 	 * 当前 Mode 不在展示白名单（如快捷形态套用的 number/pinyin）时按首位定位。 */
 	function onTabKeyDown(e) {
@@ -130,6 +100,8 @@ export function ContentPanel({ contentRef, rows, pages }) {
 	}
 
 	var statLabel = mode === 'english' ? '字母统计' : mode === 'stroke' ? '笔画统计' : '重复字统计';
+	/* 副标题跟随类型口径：汉字类说「字」、笔画说「笔画」、字母说「字母」 */
+	var statSubtitle = mode === 'english' ? '出现 2 次及以上的字母' : mode === 'stroke' ? '出现 2 次及以上的笔画' : '出现 2 次及以上的字';
 
 	return (
 		<div className="rp-ui rp-ui-content">
@@ -237,31 +209,9 @@ export function ContentPanel({ contentRef, rows, pages }) {
 								checked={config.EngPairCase}
 								onChange={function (e) { field('EngPairCase', e.target.checked); }}
 							/>
-							<label htmlFor="engPairCase">大小写成对（Aa Bb…）</label>
-						</div>
-					)}
-					{mode === 'stroke' && (
-						<Group title="笔画库" subtitle="点击插入到内容光标处" defaultCollapsed={false}>
-							<div className="rp-tpl">
-								{STROKE_LIBRARY.map(function (s) {
-									return (
-										<button
-											type="button"
-											key={s.key}
-											className="rp-pattern-btn has-name"
-											aria-label={s.name}
-											title={'插入笔画：' + s.name}
-											onClick={function () { insertToContent(s.name); }}>
-											<svg viewBox="0 0 80 80" className="rp-pattern-svg" aria-hidden="true">
-												<path d={strokePath(s.key)} fill="currentColor" />
-											</svg>
-											<span className="rp-pattern-name">{s.name}</span>
-										</button>
-									);
-								})}
-							</div>
-						</Group>
-					)}
+						<label htmlFor="engPairCase">大小写成对（Aa Bb…）</label>
+					</div>
+				)}
 				</>
 			)}
 
@@ -277,35 +227,42 @@ export function ContentPanel({ contentRef, rows, pages }) {
 				/>
 			</div>
 
-			<SourceSamples />
-
-			{CONTENT_FORMS.length > 0 && (
-				<Group title="快捷形态" subtitle="一次套用一组版式字段">
-					<div className="rp-schemes">
-						{CONTENT_FORMS.map(function (f) {
-							var active = formActive(f, config);
-							return (
-								<button
-									type="button"
-									key={f.key}
-									className={'rp-scheme-btn' + (active ? ' is-active' : '')}
-									aria-pressed={active}
-									title={'套用：' + f.name}
-									onClick={function () { applyForm(f); }}
-								>
-									{f.name}
-								</button>
-							);
-						})}
+			{/* 插入组：示例库覆盖 hanzi/english/number/pinyin/stroke，笔画库仅笔画模式；
+			    控笔模式两者皆空，整组隐藏，避免空卡片。 */}
+			{mode !== 'control' && (
+				<Group title="插入" subtitle="示例库 · 笔画库" defaultCollapsed={true} persistKey="content-insert">
+					<SourceSamples />
+				{mode === 'stroke' && (
+					<div className="rp-field">
+						<label>笔画库</label>
+						<div className="rp-tpl">
+							{STROKE_LIBRARY.map(function (s) {
+								return (
+									<button
+										type="button"
+										key={s.key}
+										className="rp-pattern-btn has-name"
+										aria-label={s.name}
+										title={'插入笔画：' + s.name}
+										onClick={function () { insertToContent(s.name); }}>
+										<svg viewBox="0 0 80 80" className="rp-pattern-svg" aria-hidden="true">
+											<path d={strokePath(s.key)} fill="currentColor" />
+										</svg>
+										<span className="rp-pattern-name">{s.name}</span>
+									</button>
+								);
+							})}
+						</div>
 					</div>
+					)}
 				</Group>
 			)}
 
-			<Group title="内容工具" subtitle="插入 / 导入导出 / 清洗 / 清空">
+			<Group title="内容工具" subtitle="打开 · 插入 · 清洗 · 导出 · 清空">
 				<ContentToolbox textareaRef={contentRef} />
 			</Group>
 
-			<Group title={statLabel + (stats.length > 0 ? '（' + stats.length + '）' : '')} subtitle="出现 2 次及以上的字" defaultCollapsed={true}>
+			<Group title={statLabel + (stats.length > 0 ? '（' + stats.length + '）' : '')} subtitle={statSubtitle} defaultCollapsed={true}>
 				<div className="rp-stats">
 					{stats.length === 0
 						? <span className="rp-stats-empty">{mode === 'english' ? '无重复字母' : mode === 'stroke' ? '无重复笔画' : '无重复字'}</span>

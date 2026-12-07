@@ -234,3 +234,257 @@
   不再逐条标注「已实现 / 日期」。
 - 中间态跟踪文档按惯例直接删除而非归档；本次清理不涉及任何行为改动，
   `npm test` 全量复跑通过。
+
+## 更新方案对齐 hpic：macOS 单二进制热替换（2026-12-07）
+
+- 用户明确偏好 hpic 式更新路线。hpic 做法：zip/tar.gz 中只提取核心可执行文件
+  （hpic-desktop）原子替换进 .app/Contents/MacOS，保留 Swift 启动器不动，再对 bundle
+  做一次 `codesign --force --deep --options runtime --sign -`。
+- Motie.app 同形（motie 内核 12MB + motie-shell 壳 117KB），决定 macOS 由「整包 zip
+  替换」改为「只换内核二进制 + 保留壳」，替换面更小、回滚只需换回一个文件；资产命名、
+  下载/checksums/去 quarantine 逻辑不变。风险为壳-内核契约漂移，靠既有版本闸 +
+  契约只增不改 + 真机端到端缓解。
+- 体验对齐：启动即查 + 每 10 分钟静默轮询 + 发现新版提醒 + markdown changelog 展示。
+- 全部事项（含能力短板 A–D 方案与「明确不做」清单）曾记录在加固跟踪文档中，
+  随做随勾、做完删除；该文档已于 2026-12-07 完成后删除，结论以本日志为准。
+
+## 更新体验对齐落地（2026-12-07，承接「体验对齐，能在 app 上更新软件自身」）
+
+- macOS `installDarwin` 改为单二进制热替换：zip 中只提取 `Contents/MacOS/motie`，
+  原子替换 + 失败回滚 + 去 quarantine + ad-hoc 重签；删除整包解压路径（`extractAppBundle`）。
+  伴生件不动由 `TestInstallerInstallDarwin` 断言（壳 / Info.plist 保持原内容、临时与备份文件清零）。
+- 前端新增 `hooks/useAutoUpdateCheck.js`（挂载即查 + 10min 轮询；同版本只提醒一次，
+  会话 ref + localStorage 双去重；仅 http 模式生效，本地 mock 不请求）与
+  `ui/UpdateNotes.jsx`（markdown 轻渲染：标题 / 列表 / 代码块 / 粗体 / 链接；不用 innerHTML）。
+- App.jsx 挂载 hook；UpdateGroup notes 改用结构化渲染。验收：vitest 315 passed（+3 用例）、
+  `go test ./...` / `go vet` 通过、`npm test` exit=0。
+
+## 更新链路真机预验（2026-12-07）
+
+- 背景：需真机端到端验证更新链路；采用不发布、不覆盖安装的本地等价路径。
+- 方法：`go build -ldflags="$(go run ./cmd/buildldflags -version 0.0.5)"` 造旧内核；复制
+  /Applications/Motie.app 为 /tmp/motie-a1/Motie.app、换入 0.0.5 内核并 ad-hoc 重签；
+  `launchctl setenv HTTPS_PROXY` 注入代理后 `open -n` 启动；经本机 REST（127.0.0.1:39130，
+  与 GUI 按钮同一 handler）触发 `/api/update/latest` 与 `/api/update/install`。
+- 结果：latest 命中真实 v0.0.6（arm64 zip + checksums-macos.txt）→ 安装返回 0.0.6，
+  内核由 44MB 本地构建体替换为 12MB 发布体、无 `.motie-update-*` / `.old-*` 残留、
+  codesign 为 adhoc；重启副本后 `/api/config` version=0.0.6。失败注入（HTTPS_PROXY 指向
+  不可达端口）：latest 返回网络错误、install 返回 502、内核 md5 前后一致。测试环境
+  与 launchctl 代理变量均已清理。
+- 结论：A1 残余仅「正式覆盖 /Applications 后复核 Gatekeeper」；GUI 点击路径未走（REST 等价
+  触发同一 handler，前端按钮已有组件用例），坏 checksum 资产注入无法在线上构造（单测已覆盖）。
+
+## CI 冒烟 workflow 草稿（2026-12-07，A2/C3）
+
+- 新增独立 `.github/workflows/native-shell-smoke.yml`：手动 dispatch + release published 触发，
+  不复用 quality-gate，避免影响主 CI / Release 链。linux job 覆盖 apt 依赖 → 编壳 → 交叉编
+  内核 → MOTIE_NO_WINDOW 无头自检 /api/config → Xvfb 拉起壳复检；windows job 先覆盖
+  dotnet publish + 产物校验（起窗交互随 runner 实跑观察）。
+- 本地校验：YAML 可解析、触发与 job 结构正确、`uses:` 引用均为仓库既有 action；
+  linux `run` 块过 `bash -n`；actionlint 1.7.12（官方 darwin_arm64 二进制，/tmp 用完即删）
+  实跑 RC=0。外部前提出处已核实：ubuntu-latest=26.04 镜像预装 file/curl/xvfb/gcc/make
+  （runner-images Ubuntu2604-Readme）；libwebkit2gtk-4.1-dev 存在于 resolute main
+  （packages.ubuntu.com/resolute）；WebView2 Runtime 随镜像 Edge 附带（runner-images #9538）。
+  runner 实跑随发版触发；如首跑报错按日志修正。
+
+## 版本历史功能落地（2026-12-07，D2 收尾 + hpic 对齐）
+
+- 动机：hpic UpdateModal 有 history tab（完整发布记录）；墨帖此前只有 latest + notes。
+  用户明确偏好 hpic 式体验，D2 又标注「版本历史后置」，故补齐。
+- 后端：`internal/api/update_history.go` 新增 `GET /api/update/history`——GitHub Releases
+  列表接口（per_page=30，倒序），过滤 prerelease（与 latest 语义一致），复用 Updater 的
+  10min 成功缓存 / 5min 负缓存；无 Release 视为空历史（非错误）。DTO `UpdateHistoryEntry`
+  经 cmd/typegen 注册并重新生成 types.ts / samples.json / meta.json（未手写）。
+- 前端：client.ts 加 updateHistory()；MockTransport 加 setUpdateHistory 与 GET 分支；
+  UpdateGroup 加「版本历史」折叠区（展开才拉取，失败显示后端文案，本地模式不出现），
+  样式 rp-update-hist*（嵌套 UpdateNotes 去外框避免双重滚动）。CHANGELOG Unreleased 已记。
+- 验收：vitest 319 passed（+4）；go vet/test ./... 全绿（Go +3 用例）；npm test NPM_CODE=0。
+
+## 重启链路与 hpic 逐项对比（2026-12-07，D4）
+
+- 动机：对齐 hpic 更新体验（下载 / 安装 / 历史已对齐）；把 `restart.go`
+  与墨帖 `update_restart.go` + `restart_spawn_{unix,windows}.go` 逐项比对，找断裂点。
+- 确认并修复的两处：
+  1. **命令行参数丢失**。hpic `RestartApp` 取 `os.Args[1:]` 透传给重开实例；墨帖直接丢弃。
+     墨帖支持 `--port` / `--bind`（main.go），丢失后重开实例回落到配置默认值——端口漂移、
+     监听地址变化（如 `--bind 0.0.0.0` 丢失会退回仅本机）。修复：`restartParams.args`
+     携带参数，darwin 走 `open -n -a <bundle> --args ...`、linux 拼到 `nohup` 后、
+     windows 拼到 `start ""` 后；引用测试三平台各一条。
+  2. **待重启卡片会话内即丢失**。墨帖 `SettingsDialog` 关闭时整体卸载（`if (!open) return null`），
+     UpdateGroup 的 pending 状态随之消失；用户取消倒计时重启后关掉设置再打开，只会看到
+     「检查更新」按钮，再点一次会重复下载同一版本。hpic 把 pending 放 ref 且 modal 保活
+     （组件不卸载，仅渲染 null），所以会话内不丢。修复不改动对话框结构，改为
+     `web/src/update/pendingRestart.js` 持久化 localStorage（TTL 2h，与 hpic 同口径）：
+     挂载恢复卡片 + 立即重启入口；重启触发即清除；当前版本已等于记录版本（已生效）、
+     超 TTL、检查发现更高版本（对账）均自动清除。顺带覆盖跨会话（退出重开）场景。
+- 评估后判定**不适用**的差异：hpic `SetExitCleanup`/`runExitCleanup`（注册主进程退出钩子
+  清理 UI 子进程）——墨帖壳由内核 `exec.CommandContext(parent, ...)` 持有，内核退出即点名
+  终止，且 macOS 重启脚本另有 `pkill motie-shell` 兜底，无孤儿壳问题；hpic 的多路径同步
+  （~/.local/bin、~/Applications、/Applications、NSIS 目录）——墨帖是单包分发，只换自身内核；
+  hpic 的 `.hpic_update_pending` sidecar 也是会话内内存变量记录路径，其「pending」语义与
+  墨帖一致（Windows 运行中锁定 → 重启脚本覆盖），并非更完善。
+- 验收：`go test ./...` 全绿（新增参数透传 2 例）；`npm test` CODE=0，vitest 324 passed
+  （新增持久化 5 例）；CHANGELOG Unreleased 已记两条。
+
+## 重启链路真机复验 + 临时脚本残留修复（2026-12-07，D4 收尾）
+
+- 动机：参数透传此前仅有单测；发布前用本地副本真机路径复验，并顺便核查重启 helper
+  是否还有残留物。方法：复制 /Applications/Motie.app 为 /tmp 副本、换入当前源码
+  构建的内核、ad-hoc 重签，`open -n -a <副本> --args '--port' '39131'` 启动后经本机 REST
+  触发 `/api/update/restart`（与 GUI「立即重启」同一 handler）。
+- 结果：旧内核退出（约 0.8s）→ helper 等待 → `open -n -a bundle --args '--port' '39131'`
+  拉起新实例（PID 35442 → 35769），`/api/config` 自报 port=39131、默认端口 39130 无人监听
+  ——**参数透传真机生效**；壳被重新拉起（motie-shell 加载同一 URL）。
+- 顺带发现真实缺陷：helper 脚本不自删，`/var/folders/.../T/motie-restart-*.sh` 每次重启
+  残留一份（hpic restart.go 显式 `rm -f "$0"` 自删）。已修：三平台脚本末尾自删
+  （sh `rm -f "$0"`，bat `del "%~f0"`），测试补充断言；复验重启后临时目录无残留。
+- 静态核对（无代码改动）：三平台**实际发布资产命名 ↔ matchUpdateAssets 规则**逐条对上了
+  （macOS `Motie-<v>-macOS-<arch>.zip`；Windows `-portable.zip` rank0 优先于 goreleaser
+  `_Windows_x86_64.zip`；Linux `_Linux_<arch>.tar.gz` + `motie_<v>_checksums.txt`），
+  且 macOS bundle `CFBundleExecutable=motie` 与 installDarwin/extractBinary 的
+  basename 假设一致，portable zip 内为单个 `motie.exe`。
+- 验收：`go test ./...` CODE=0；真机复验含清理（进程已退、/tmp 副本与临时脚本已删）。
+
+## 设置入口回归左侧栏底部（2026-12-07，用户指示）
+
+- 现象：右上角顶栏「设置」触发钮的展开指示（`.rp-menu-trigger::after` 零尺寸 + border 三角）
+  在真实 WKWebView 窗口中渲染到文字上方近按钮顶边，视觉上「样式崩了」。
+- 取证：repo `dist/`（21:14 构建）经静态服务在真实 motie-shell（WKWebView）复现——截窗口放大后
+  三角位于文字上方；同页在 Chrome 下 CDP 量取 trigger `display:inline-block`、text range
+  高约 16px，`::after` 为 inline、`vertical-align:baseline`，属按钮内部匿名盒对 inline
+  pseudo 的基线对齐差异（WebKit 与 Blink 表现不同）。顶栏源码本身无改动，非旧内嵌副本问题。
+- 处置：按用户指示把设置入口移回左侧栏底部（旧版「更多」位置）——SideRail 新增
+  `.rp-ui-rail-foot`（`margin-top:auto` 沉底）+ 齿轮「设置」项，点击打开 SettingsDialog；
+  顶栏移除 Menu 分支，仅保留品牌 / 文档 / 主题。Menu 组件与 menu.scss 保留（ui-controls 测试
+  仍覆盖其行为），外壳暂不接入。
+- 同步：`doc/ui-design-spec.md` §1.5/§2/§3；测试改为断言顶栏无设置菜单、侧栏设置入口存在且
+  不占分区选中态，a11y e2e 打开方式改为点击 `data-page="settings"`。
+
+## 设置重组：四分区 + 本地模式 chip 可点击（2026-12-07）
+
+- 背景：设置入口移位（见上一条）只是治标。设置对话框原样承载六件不同性质的事——设置
+  导入导出 / 接入内核 / 完整备份 / 检查更新 / 资源来源 / 关于，用户找一项要在五组里翻；
+  顶栏「本地模式」是只读 chip，看到异常也无法自救（文件行号取证）。
+- 处置：
+  - `SettingsDialog` body 重排为四个 `section[data-settings-group]`：data（SettingsIO +
+    BackupGroup，共同小标题「数据」）→ access（AccessGroup）→ update（UpdateGroup）→
+    about（ResourceModeGroup + 版本文案）；新增 `focusGroup` prop，打开时把对应组的
+    `.rp-ui-group-title` `scrollIntoView({block:'center'})` 后 `focus()`。flat 组标题在
+    `Group.jsx` 加 `tabIndex=-1`（可程序化聚焦、不进 Tab 序；焦点陷阱 FOCUSABLE 选择器
+    本就排除 `[tabindex="-1"]`）。
+  - `TopBar` 的本地模式 chip 由 `<span>` 改 `<button type="button">`，新增 `onLocalClick`；
+    App 增 `settingsFocus` state：chip 点击 = `setSettingsFocus('access') + setSettingsOpen(true)`，
+    关闭与侧栏入口均清空定位（避免下次打开停在上次分区）。
+  - 术语收尾：删 `App.jsx` 死配置 `SECTION_HEADS.more`（rail SECTIONS 无 more，page 不可达）；
+    README「文字与页面细节」→「文字与页面」，纸面字段指向「样式 · 页面与元信息」。
+- 同步：`doc/ui-design-spec.md` §2 Group / §3 TopBar + SettingsDialog 骨架；`doc/web-features.md`
+  §4 关键口径新增「设置分组」；README 功能特性条目。数据两卡合一见下条。
+- 验收：`npx vitest run test/components.test.jsx test/ui-skeleton.test.jsx`（新增四分区顺序 /
+  focusGroup 聚焦 / chip 可点三条用例）全绿；a11y e2e 与 tab-order e2e 复跑；完整 `npm test`。
+
+## 数据迁移两卡合一：设置「数据」组（2026-12-07）
+
+- 背景：设置重组后数据区仍有两张卡——「设置」（配置 JSON）与「数据备份」（完整备份），
+  用户分不清两个导出该点哪个（「导入导出」一词四义）；合并为一张卡、文案上
+  明确区分「配置 JSON / 完整备份 / 预设导出」。
+- 处置：
+  - 新建 `web/src/DataGroup.jsx`：`<Group title="数据" variant="flat">` 内收两个 field——
+    `ConfigJsonField`（原 SettingsIO，按钮「导出配置 / 导入配置」）与 `BackupField`
+    （原 BackupGroup，按钮「导出备份 / 导入备份」，online 时隐藏）。两文件保留文件名、
+    去掉自身 Group 包裹（group-sources 加否定断言防回归），底层 API 与导入语义不变。
+  - 分区小标题（`.rp-ui-settings-sec-title`）随之删除：数据两卡合一后「数据」组标题
+    与分区名重复，四区统一由 flat Group 标题承担分区语义；scss 同步删样式。
+  - 术语统一（P4）：App 分享兜底 toast 与 ShareQrModal 引导「设置 → 导出 JSON / 导入 JSON」
+    改为「导出配置 / 导入配置」；PresetGroup 按钮「导出 JSON」改为「导出预设 JSON」，
+    与设置内的两个导出彻底区分。
+- 同步：`doc/ui-design-spec.md` §3 SettingsDialog 骨架、`doc/web-features.md` §4 设置分组；
+  测试更新四分区用例（断言 Group 标题序列）、备份用例（四动作同卡 + http 隐藏备份），
+  新增 UI 层「导出配置 → 导入配置」往返用例（含旧版无 ModeStates 文件兼容）。
+- 验收：`npx vitest run` 全绿（新增 1 条往返用例）；`npm test` 全链复跑；旧格式 JSON
+  （无 ModeStates）导入后类型记忆清空的行为有用例守护。
+- 附带修复（既有测试脆弱点，非本批引入）：sw.e2e 中 openTarget 失败时 rejection 无人处理，
+  会以 uncaught AbortError 拖垮整条 npm test（设置重组与数据合并两批全链各遇一次，均在 file:// 场景）。
+  A/B/C 三处补外层 catch：失败记 FAIL 并放行，不再挂死。修复后 `npm test` RESULT=PASS
+  （vitest 334 + 全部 node 守护与 e2e）。
+
+## 统计默认折叠确认 + 版本历史/CHANGELOG 联动核对（2026-12-07）
+
+- 内容页统计卡：`web/src/ContentPanel.jsx` 重复字统计 Group 为 `defaultCollapsed={true}`
+  且无 persistKey（每次进内容页都折叠）；补 vitest 用例守护
+  （标题 aria-expanded false → 点击后 true）。
+- 版本历史 ↔ CHANGELOG 联动核对（真机内核 + GitHub Releases 实证）：**结论为两条轨，从未联动**。
+  - UI「更新 → 版本历史」展示的是 GitHub Release body（`/api/update/history` 直取 Releases
+    API，见 `internal/api/update_history.go`）；v0.0.6 的 notes 以「## 下载与安装」资产矩阵开头。
+  - 该 body 由发版链生成：`.goreleaser.yaml` `changelog.use: git`（提交列表）+
+    `release.header`（L152-158 资产矩阵）；推 tag 后 `.github/workflows/release.yml` 调
+    goreleaser 创建 Release。
+  - `CHANGELOG.md` 不进入线上 notes：`scripts/release.sh` L175-233 会从 CHANGELOG 提取
+    `[vX]` 章节，但仅作**本地预览**——该脚本不创建 Release，提取结果从未发布。断裂点即
+    「脚本预览口径（CHANGELOG）」与「实际发布口径（goreleaser git log）」不一致，属设计现状，
+    非本批引入的回归。
+  - 实证：notes(v0.0.6, 1186B) ≠ changelog@tag(2200B) ≠ changelog@worktree(193B)。
+    CHANGELOG [v0.0.6] 段落在 53fe7bb「精简 CHANGELOG」被压缩（11→4 条），方向符合
+    「changelog 只留用户向内容」的既定口径，但已发布版本的段落自此与 tag 时刻不再一致。
+- 处置：本次只记录结论，不动发版链。若日后要真正联动，两条路均需单独立项（涉及线上行为）：
+  ① release.yml 在 goreleaser 建 Release 后用 CHANGELOG 段覆盖 body（gh api PATCH）；
+  ② 反向对齐——release.sh 预览改用 goreleaser 同源口径，CHANGELOG 退回纯叙事定位。
+  UI 直接展示发版产物（含下载矩阵）本身对用户有效，不阻塞当前版本。
+- 验收：vitest 335 passed（新增折叠用例）；本机内核 `/api/update/history` count=6 top=0.0.6。
+
+## 加固收尾核对（2026-12-07）
+
+- 界面归位的五个决策点均已在代码中落地（附证据行号）：
+  元信息→版式·页面（StylePanel.jsx:53）、快捷形态→版式·整体风格（StylePanel.jsx:38）、
+  字帖区独立第 4 区（SideRail SECTIONS）、「插入」组合并（ContentPanel.jsx:231）、
+  设置顺序 数据→接入→更新→关于。
+- 剩余 A2/A3/C3（CI runner 实跑、真机验收）随 v0.0.7 发布触发。
+
+## CI 冒烟 workflow 本地预检：修复「内嵌空前端」假通过缺口（2026-12-07）
+
+- 背景：Win/Linux 壳 CI 冒烟需在 runner 实跑才能闭环；先做不依赖 runner 的本地预检，
+  把首跑的未知面尽量压缩。
+- 发现（实测复现）：`git archive HEAD` 的干净 checkout 中 `dist/` 仅有 `.gitkeep`，直接
+  `CGO_ENABLED=0 GOOS=linux go build` **编译成功**（main.go `//go:embed all:dist` 不失败），
+  但产物内嵌空前端——`/api/config` 照常应答、壳加载到的页面全空，冒烟判据会假通过。
+  根因：native-shell-smoke.yml 原 Setup Go 步骤注释假设「内核构建无前端工具链依赖」，
+  而内核 embed 恰以 dist 为内容源；quality-gate 与 goreleaser before hooks 均在编译前
+  构建前端，该 workflow 漏了同一步。
+- 修复：两 job 在交叉编译内核前插入 `actions/setup-node@v4`（node 24 + npm cache）与
+  「资产生成 + vendor 构建」（`go run ./scripts/gen-assets.go && npm ci && npm run vendor
+  && npm run build -- --vendor`，对齐 goreleaser before hooks 与 quality-gate 口径）；
+  顺带修正 Setup Go 的 cache:false 注释（原表述错误，改为「跑一次即弃不缓存模块」）。
+- 验证：干净 checkout 全链复现通过（gen-assets → npm ci → vendor → build -- --vendor →
+  GOOS=linux 交叉编译，产物 strings 命中前端标记）；workflow YAML 解析 OK、
+  actionlint 1.7.12 RC=0；改动仅限 .github/workflows/native-shell-smoke.yml。
+- 剩余：runner 实跑（随发版 push 触发）、WebView2/WebKit 起窗交互、真机验收。
+
+## A3 前置事实核查：发布包实为 ad-hoc，补 README/FAQ 首次打开指引（2026-12-07）
+
+- 实测 `/Applications/Motie.app`：版本 0.0.6，`codesign` = adhoc + runtime，
+  `com.apple.quarantine` 值为 `...;Chrome;...`（Chrome 下载来源），mtime 2026-12-04 05:01
+  与 v0.0.6 发布同日——证实 GitHub Release v0.0.6 的 macOS 包为 **ad-hoc 签名**。
+  对应 release.yml L208-209/L268 口径：未配置 `APPLE_CERTIFICATE` 等 Secret 时走 ad-hoc。
+- 口径修正：此前假设「发布包有 Developer ID 签名，自更新重签后失效」；实际当前
+  发布包本就是 ad-hoc，自更新后仍为 ad-hoc，二者签名层级一致。因此「自更新后是否再次
+  触发 Gatekeeper」与「是否配置签名凭据」是两个独立问题。
+- 已补文档：README「说明与安全」新增「macOS 签名与首次打开」条
+  （披露 ad-hoc 现状 + 右键/系统设置两种放行方式，措辞为条件式）；`doc/faq.md`
+  新增对应问答（含「自动更新重新签名后如再现提示按同方式处理」）。
+- 后续：正式覆盖安装后的 Gatekeeper 行为复验，按结果微调措辞或补更详细指引。
+
+## 界面一致性收尾（2026-12-07）
+
+- 删 `TopBar.jsx` 静态「已保存」（无 dirty 状态机，恒真误导）；删 `SourceSamples` 的
+  `bare` prop 分支与 `PreviewHost` 的 `toolbar` slot（均未接线）。统计卡副标题改为随
+  模式切换（字母→「出现 2 次及以上的字母」/ 笔画→「…笔画」/ 重复字→「…字」）。
+  `ui-skeleton.test.jsx` 对应用例同步。
+- 内容工具副标题从「快捷 · 备份 · 样本 · 插入 · 打开」改为实际动作集
+  「打开 · 插入 · 清洗 · 导出 · 清空」。
+- `OutputPanel.jsx` 由单 section 改为三个 flat Group——「输出方式 / 打印（缩放 + 页码
+  范围）/ 导出（PDF·PNG 分辨率）」；`output-panel.scss` 删 `.rp-ui-output-actions` /
+  `.rp-ui-output-label`（外壳归 Group）。
+- 内容页「插入」组 `defaultCollapsed` 置 true（样本库 / 笔画库只在需要时展开）；
+  「内容工具」「统计」保持折叠；设置框内子分区一律 flat。
+- 同步文档：`doc/ui-design-spec.md`（顶栏 / 输出 / 预览）、`doc/web-features.md` §4
+  新增「输出分区」「打开 txt 双入口」两条。
+- 验收：vitest 18 文件 / 335 测试全绿；a11y / tab-order e2e 随 `npm test` 全链 RC=0。

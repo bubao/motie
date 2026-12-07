@@ -3,12 +3,16 @@ import { useDispatch } from 'react-redux';
 import { pushToast } from './store.js';
 import { encodeBackup, parseBackup, mergeBackup } from './core/backup.ts';
 import FilePickButton from './FilePickButton';
-import { Group } from './ui/Group.jsx';
 import useBackendOnline from './useBackendOnline.js';
 import { downloadBlob } from './fileUtils.js';
 import { Button } from './ui/Button.jsx';
 
-export function BackupGroup() {
+/**
+ * 「数据」组之一：完整备份（设置 / 预设 / 字帖库 / 最近文件与内容）。由 DataGroup 统一收口
+ * 为一张卡（S3 数据迁移合并，见 doc/decision-log.md）；导入为合并语义，完成后刷新页面。
+ * 桌面端（http 模式）数据在本机磁盘，整个 field 隐藏。
+ */
+export function BackupField() {
 
 	const online = useBackendOnline();
 	const dispatch = useDispatch();
@@ -67,31 +71,28 @@ export function BackupGroup() {
 
 	if (online) return null; /* 桌面端：数据在本机磁盘，无需浏览器侧备份 */
 	return (
-		<Group title="数据备份" variant="flat">
-			<div className="rp-field">
-				<label>导出 / 导入</label>
-				<div className="rp-actions">
-					<Button onClick={onExport}>导出完整备份</Button>
-					{pending ? (
-						<Button disabled={busy} onClick={confirmImport} variant="primary">
-							{busy ? <><span className="rp-spinner" aria-hidden="true" />导入中…</> : '确认导入'}
-						</Button>
-					) : (
-						<FilePickButton className="rp-btn" disabled={busy} accept=".json,application/json" onChange={onImportFile}>导入完整备份</FilePickButton>
-					)}
-					{pending && !busy && (
-						<Button onClick={function () { setPending(null); }}>取消</Button>
-					)}
-				</div>
+		<div className="rp-field">
+			<label>完整备份</label>
+			<div className="rp-actions">
+				<Button onClick={onExport}>导出备份</Button>
 				{pending ? (
-					<p className="rp-hint-note">
-						将并入：<strong>{pending.summary.documents}</strong> 个字帖、<strong>{pending.summary.files}</strong> 个内容文件、<strong>{pending.summary.presets}</strong> 个预设；同名跳过、已有内容不覆盖。导入后页面刷新生效。
-					</p>
+					<Button disabled={busy} onClick={confirmImport} variant="primary">
+						{busy ? <><span className="rp-spinner" aria-hidden="true" />导入中…</> : '确认导入'}
+					</Button>
 				) : (
-					<p className="rp-hint-note">备份包含设置、预设、字帖库与最近文件内容（仅本地模式数据）；导入为合并，完成后刷新页面。</p>
+					<FilePickButton className="rp-btn" disabled={busy} accept=".json,application/json" onChange={onImportFile}>导入备份</FilePickButton>
+				)}
+				{pending && !busy && (
+					<Button onClick={function () { setPending(null); }}>取消</Button>
 				)}
 			</div>
-		</Group>
+			{pending ? (
+				<p className="rp-hint-note">
+					将并入：<strong>{pending.summary.documents}</strong> 个字帖、<strong>{pending.summary.files}</strong> 个内容文件、<strong>{pending.summary.presets}</strong> 个预设；同名跳过、已有内容不覆盖。导入后页面刷新生效。
+				</p>
+			 ) : (
+				<p className="rp-hint-note">备份包含设置、预设、字帖库与最近文件内容（仅本地模式数据）；导入为合并，完成后刷新页面。</p>
+			)}
+		</div>
 	);
 }
-

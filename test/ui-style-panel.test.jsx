@@ -11,6 +11,7 @@ import { PracticeGallery } from '../web/src/ui/style/PracticeGallery.jsx';
 import { TemplateAdvanced } from '../web/src/ui/style/TemplateAdvanced.jsx';
 import { LayoutFields } from '../web/src/ui/style/LayoutFields.jsx';
 import { Group } from '../web/src/ui/Group.jsx';
+import { StylePanel } from '../web/src/ui/StylePanel.jsx';
 
 afterEach(cleanup);
 
@@ -98,6 +99,35 @@ describe('ui/style/LayoutFields', function () {
 		/* repeat 时列数 = RepeatCount+1，Cols 不生效；须与 GridSize 一致禁用，避免可拖无效的控件 */
 		expect(document.getElementById('cols').disabled).toBe(true);
 		expect(document.body.textContent).toContain('每行格数已由重复次数决定');
+	});
+});
+
+describe('ui/StylePanel 归属（S1 归位，见 doc/decision-log.md）', function () {
+	function renderStyle() {
+		return renderWithStore(<StylePanel activeCols={8} colsMax={12} colsValue={8} isRepeat={false} gapMm={10} gridMm={10} />);
+	}
+
+	it('元信息在「页面与元信息」组内：默认折叠，展开后字段可达并写回配置', function () {
+		renderStyle();
+		var title = screen.getByRole('button', { name: /页面与元信息/ });
+		expect(title.getAttribute('aria-expanded')).toBe('false');
+		fireEvent.click(title);
+		expect(title.getAttribute('aria-expanded')).toBe('true');
+		for (const id of ['metaName', 'showMeta', 'showPageNo', 'showScore', 'showSignature']) {
+			expect(document.getElementById(id)).toBeTruthy();
+		}
+		fireEvent.change(document.getElementById('metaName'), { target: { value: '王小明' } });
+		expect(store.getState().config.Name).toBe('王小明');
+	});
+
+	it('快捷形态归入「整体风格」：chips 常驻且可一键套用', function () {
+		renderStyle();
+		/* 整体风格默认展开；快捷形态紧随外观预设 */
+		var chips = document.querySelectorAll('.rp-scheme-btn');
+		expect(chips.length).toBeGreaterThan(0);
+		fireEvent.click(screen.getByRole('button', { name: '笔画入门' }));
+		expect(store.getState().config.Mode).toBe('stroke');
+		expect(store.getState().config.Template).toBe('lead');
 	});
 });
 

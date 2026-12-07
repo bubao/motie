@@ -173,12 +173,12 @@ export function PresetGroup() {
 		}
 		var res = encodePresetShare(all);
 		if (!res.ok) {
-			dispatch(pushToast({ type: 'error', text: '预设过多导致链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；请改用「导出 JSON」。' }));
+			dispatch(pushToast({ type: 'error', text: '预设过多导致链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；请改用「导出预设 JSON」。' }));
 			return;
 		}
 		copyText(res.url).then(function (ok) {
 			if (ok) dispatch(pushToast({ type: 'success', text: '预设链接已复制（含 ' + res.count + ' 个预设），发给朋友打开即可导入。' }));
-			else dispatch(pushToast({ type: 'error', text: '复制失败：请改用「导出 JSON」。' }));
+			else dispatch(pushToast({ type: 'error', text: '复制失败：请改用「导出预设 JSON」。' }));
 		});
 	}
 
@@ -294,7 +294,7 @@ export function PresetGroup() {
 			)}
 			<div className="rp-actions">
 				<Button onClick={onCopyPresetLink}>复制分享链接</Button>
-				<Button onClick={onExportPresetJson}>导出 JSON</Button>
+				<Button onClick={onExportPresetJson}>导出预设 JSON</Button>
 				<Button onClick={openPresetImport}>导入…</Button>
 			</div>
 			<p className="rp-hint-note">分享只含版式字段（不含内容与字体）；同名预设在导入时跳过。</p>

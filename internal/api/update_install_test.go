@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -174,13 +175,13 @@ func makeFakeBundle(t *testing.T, root, exeContent string) (string, string) {
 	return exe, filepath.Join(root, "Motie.app")
 }
 
-/* 整包替换与非 bundle 拒绝都只发生在 macOS 分支：其余平台允许便携二进制原位替换，
+/* 单二进制替换与非 bundle 拒绝都只发生在 macOS 分支：其余平台允许便携二进制原位替换，
  * 在 Linux CI 上跑这两条会落到 unix 分支（下载/布局语义不同），故按 GOOS 跳过。 */
 func TestInstallerInstallDarwin(t *testing.T) {
 	if runtime.GOOS != "darwin" {
-		t.Skip("仅 macOS 走 .app 整包替换分支")
+		t.Skip("仅 macOS 走 .app 单二进制替换分支")
 	}
-	newBin := []byte("new-binary-content")
+	newBin := append([]byte{'\xcf', '\xfa', '\xed', '\xfe'}, bytes.Repeat([]byte{0x90}, int(minUpdateBinarySize))...)
 	archive := buildZip(t, map[string][]byte{
 		"Motie.app/Contents/MacOS/motie":        newBin,
 		"Motie.app/Contents/Info.plist":         []byte("plist"),
@@ -201,6 +202,18 @@ func TestInstallerInstallDarwin(t *testing.T) {
 
 	root := t.TempDir()
 	oldExe, bundle := makeFakeBundle(t, root, "old-binary-content")
+	/* 单二进制热替换下应保持不变的伴生件：Swift 壳与信息文件 */
+	shellPath := filepath.Join(bundle, "Contents", "MacOS", "motie-shell")
+	if err := os.WriteFile(shellPath, []byte("shell"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plistPath := filepath.Join(bundle, "Contents", "Info.plist")
+	if err := os.MkdirAll(filepath.Dir(plistPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plistPath, []byte("plist-old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	var resigned string
 	in := &Installer{
@@ -220,20 +233,30 @@ func TestInstallerInstallDarwin(t *testing.T) {
 	}
 	got, err := os.ReadFile(filepath.Join(bundle, "Contents", "MacOS", "motie"))
 	if err != nil || string(got) != string(newBin) {
-		t.Fatalf("新二进制未就位: %q err=%v", got, err)
+		t.Fatalf("新二进制未就位: len=%d err=%v", len(got), err)
+	}
+	// 伴生件不动：壳与 Info.plist 保持原内容
+	shellGot, err := os.ReadFile(shellPath)
+	if err != nil || string(shellGot) != "shell" {
+		t.Fatalf("Swift 壳被改动: %q err=%v", shellGot, err)
+	}
+	plistGot, err := os.ReadFile(plistPath)
+	if err != nil || string(plistGot) != "plist-old" {
+		t.Fatalf("Info.plist 被改动: %q err=%v", plistGot, err)
 	}
 	// Install 内先 EvalSymlinks（/var → /private/var），按解析后路径比较
 	if real, _ := filepath.EvalSymlinks(bundle); resigned != real {
 		t.Fatalf("重签钩子未作用在 bundle 上: %q vs %q", resigned, real)
 	}
-	// 暂存与备份目录应清理干净
-	matches, _ := filepath.Glob(filepath.Join(root, ".motie-update-*"))
+	// 暂存文件与旧内核备份应清理干净
+	macosDir := filepath.Join(bundle, "Contents", "MacOS")
+	matches, _ := filepath.Glob(filepath.Join(macosDir, ".motie-update-*"))
 	if len(matches) != 0 {
-		t.Fatalf("暂存目录残留: %v", matches)
+		t.Fatalf("临时文件残留: %v", matches)
 	}
-	matches, _ = filepath.Glob(filepath.Join(root, ".Motie.app.old-*"))
+	matches, _ = filepath.Glob(filepath.Join(macosDir, ".motie.old-*"))
 	if len(matches) != 0 {
-		t.Fatalf("备份目录残留: %v", matches)
+		t.Fatalf("旧内核备份残留: %v", matches)
 	}
 }
 
@@ -370,5 +393,203 @@ func TestHandleUpdateInstallNoAssetStatus(t *testing.T) {
 	s.mux.ServeHTTP(rr, req)
 	if rr.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("状态码 = %d, want 422；body=%s", rr.Code, rr.Body.String())
+	}
+}
+
+/* 发布包含内核不是可执行格式：安装前即拒绝，旧内核不被触碰（C2 集成缺口补齐）。 */
+func TestInstallerInstallDarwinRejectsBadPayload(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("仅 macOS 走 .app 单二进制替换分支")
+	}
+	archive := buildZip(t, map[string][]byte{"Motie.app/Contents/MacOS/motie": []byte("not-a-binary")})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Motie-0.0.6-macOS-arm64.zip":
+			_, _ = w.Write(archive)
+		case "/checksums-macos.txt":
+			_, _ = fmt.Fprintf(w, "%s  Motie-0.0.6-macOS-arm64.zip\n", sha256Hex(archive))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	root := t.TempDir()
+	oldExe, bundle := makeFakeBundle(t, root, "old-binary-content")
+	resigned := false
+	in := &Installer{
+		client:      srv.Client(),
+		currentExe:  func() (string, error) { return oldExe, nil },
+		postReplace: func(appDir string) error { resigned = true; return nil },
+	}
+	_, err := in.Install(context.Background(), UpdateAssets{BinaryURL: srv.URL + "/Motie-0.0.6-macOS-arm64.zip"}, "0.0.6")
+	if err == nil || !strings.Contains(err.Error(), "可执行") {
+		t.Fatalf("期望不可执行负载被拒绝，实际 %v", err)
+	}
+	got, _ := os.ReadFile(filepath.Join(bundle, "Contents", "MacOS", "motie"))
+	if string(got) != "old-binary-content" {
+		t.Fatalf("坏负载不应触碰旧内核: %q", got)
+	}
+	if resigned {
+		t.Fatal("坏负载不应触发重签")
+	}
+}
+
+/* 「tmp→target」改名失败时必须把备份换回原位：注入 renameFile 让第 2 次调用失败，
+ * 断言回滚发生、旧内核字节不变、临时文件已清、不触发重签。 */
+func TestInstallerInstallDarwinRollbackOnReplaceFailure(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("仅 macOS 走 .app 单二进制替换分支")
+	}
+	newBin := append([]byte{'\xcf', '\xfa', '\xed', '\xfe'}, bytes.Repeat([]byte{0x90}, int(minUpdateBinarySize))...)
+	archive := buildZip(t, map[string][]byte{"Motie.app/Contents/MacOS/motie": newBin})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Motie-0.0.6-macOS-arm64.zip":
+			_, _ = w.Write(archive)
+		case "/checksums-macos.txt":
+			_, _ = fmt.Fprintf(w, "%s  Motie-0.0.6-macOS-arm64.zip\n", sha256Hex(archive))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	root := t.TempDir()
+	oldExe, bundle := makeFakeBundle(t, root, "old-binary-content")
+
+	calls := 0
+	resigned := false
+	in := &Installer{
+		client:     srv.Client(),
+		currentExe: func() (string, error) { return oldExe, nil },
+		postReplace: func(appDir string) error {
+			resigned = true
+			return nil
+		},
+		renameFile: func(from, to string) error {
+			calls++
+			if calls == 2 {
+				return errors.New("injected rename failure")
+			}
+			return os.Rename(from, to)
+		},
+	}
+	_, err := in.Install(context.Background(), UpdateAssets{
+		BinaryURL:   srv.URL + "/Motie-0.0.6-macOS-arm64.zip",
+		ChecksumURL: srv.URL + "/checksums-macos.txt",
+	}, "0.0.6")
+	if err == nil || !strings.Contains(err.Error(), "已回滚") {
+		t.Fatalf("期望替换失败并回滚，实际 %v", err)
+	}
+	if calls < 3 {
+		t.Fatalf("回滚改名未发生（calls=%d）", calls)
+	}
+	got, _ := os.ReadFile(filepath.Join(bundle, "Contents", "MacOS", "motie"))
+	if string(got) != "old-binary-content" {
+		t.Fatalf("回滚后旧内核应原样恢复: %q", got)
+	}
+	macosDir := filepath.Join(bundle, "Contents", "MacOS")
+	if matches, _ := filepath.Glob(filepath.Join(macosDir, ".motie-update-*")); len(matches) != 0 {
+		t.Fatalf("临时文件残留: %v", matches)
+	}
+	if resigned {
+		t.Fatal("替换失败不应触发重签")
+	}
+}
+
+/* 幂等：同一版本归档重复安装两次仍成功，结果一致且不留残留。 */
+func TestInstallerInstallDarwinIdempotent(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("仅 macOS 走 .app 单二进制替换分支")
+	}
+	newBin := append([]byte{'\xcf', '\xfa', '\xed', '\xfe'}, bytes.Repeat([]byte{0x90}, int(minUpdateBinarySize))...)
+	archive := buildZip(t, map[string][]byte{"Motie.app/Contents/MacOS/motie": newBin})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Motie-0.0.6-macOS-arm64.zip":
+			_, _ = w.Write(archive)
+		case "/checksums-macos.txt":
+			_, _ = fmt.Fprintf(w, "%s  Motie-0.0.6-macOS-arm64.zip\n", sha256Hex(archive))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	root := t.TempDir()
+	oldExe, bundle := makeFakeBundle(t, root, "old")
+	in := &Installer{
+		client:      srv.Client(),
+		currentExe:  func() (string, error) { return oldExe, nil },
+		renameFile:  os.Rename,
+		postReplace: func(appDir string) error { return nil },
+	}
+	assets := UpdateAssets{
+		BinaryURL:   srv.URL + "/Motie-0.0.6-macOS-arm64.zip",
+		ChecksumURL: srv.URL + "/checksums-macos.txt",
+	}
+	for i := 0; i < 2; i++ {
+		res, err := in.Install(context.Background(), assets, "0.0.6")
+		if err != nil || res.InstalledVersion != "0.0.6" || !res.NeedRestart {
+			t.Fatalf("第 %d 次安装异常: %+v err=%v", i+1, res, err)
+		}
+	}
+	got, _ := os.ReadFile(filepath.Join(bundle, "Contents", "MacOS", "motie"))
+	if string(got) != string(newBin) {
+		t.Fatalf("重复安装后内核不一致: len=%d", len(got))
+	}
+	macosDir := filepath.Join(bundle, "Contents", "MacOS")
+	for _, pattern := range []string{".motie-update-*", ".motie.old-*"} {
+		if matches, _ := filepath.Glob(filepath.Join(macosDir, pattern)); len(matches) != 0 {
+			t.Fatalf("重复安装残留 %s: %v", pattern, matches)
+		}
+	}
+}
+
+/* 上游故障（HTTP 5xx / 连接拒绝）必须归类为 network（502，可重试），
+ * 且不得触碰磁盘上的现有内核。下载阶段先于平台分支，各平台 runner 均应覆盖。 */
+func TestInstallerInstallDownloadFailureIsNetwork(t *testing.T) {
+	root := t.TempDir()
+	oldExe, bundle := makeFakeBundle(t, root, "old-binary-content")
+
+	cases := []struct {
+		name string
+		url  func(srv *httptest.Server) string
+		stop bool
+	}{
+		{"http-500", nil, false},
+		{"connection-refused", nil, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "boom", http.StatusInternalServerError)
+			}))
+			url := srv.URL + "/Motie-0.0.6-macOS-arm64.zip"
+			if c.stop {
+				srv.Close() /* 连接拒绝：端口已关 */
+			} else {
+				defer srv.Close()
+			}
+
+			in := &Installer{
+				client:      srv.Client(),
+				currentExe:  func() (string, error) { return oldExe, nil },
+				renameFile:  os.Rename,
+				postReplace: func(appDir string) error { t.Fatal("下载失败不应触发重签"); return nil },
+			}
+			_, err := in.Install(context.Background(), UpdateAssets{BinaryURL: url}, "0.0.6")
+			if err == nil || !strings.Contains(err.Error(), "下载") {
+				t.Fatalf("期望下载失败，实际 %v", err)
+			}
+			if got := installErrorStatus(err); got != http.StatusBadGateway {
+				t.Fatalf("下载故障应映射 502，实际 %d", got)
+			}
+			got, _ := os.ReadFile(filepath.Join(bundle, "Contents", "MacOS", "motie"))
+			if string(got) != "old-binary-content" {
+				t.Fatalf("下载失败后内核被改动: %q", got)
+			}
+		})
 	}
 }

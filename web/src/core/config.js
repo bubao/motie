@@ -176,7 +176,8 @@ export const DEFAULTS = {
 	ShowScore: false,    /* 每页底部显示「得分：＿＿＿＿」评分栏（A3） */
 	ShowSignature: false, /* 每页右下角显示落款行（B4）；文本为空按未开启处理 */
 	SignatureText: '',     /* 落款文本（≤24 字），如「甲辰年冬月书于灯下」 */
-	PngDpi: 144,         /* PNG 导出分辨率 dpi（96–384，默认 144 = 原 1.5×；仅 PNG，PDF 固定 1.5×，C-e） */
+	PngDpi: 144,         /* PNG 导出分辨率 dpi（96–384，默认 144 = 原 1.5×，C-e） */
+	PdfDpi: 144,         /* PDF 页面光栅化分辨率 dpi（96–384，默认 144；影响体积与清晰度，C-e 同源） */
 	PrintScale: 0,       /* 打印缩放 %：0 = 自动（页宽超过安全宽度时等比缩小，避免右侧裁切，C-f）；1–100 手动 */
 	fontURL: '',
 	FontSource: { type: 'default' },           /* 字体来源：default 系统默认 / url 网络地址 / local 本地字体（id） */
@@ -520,6 +521,7 @@ export const ConfigSchema = {
 	ShowSignature: { type: 'bool', group: 'meta' }, /* 每页右下角落款行（B4）；文本见 SignatureText */
 	SignatureText: { type: 'text', max: 24, group: 'meta' },
 	PngDpi:        { type: 'int', min: MIN_PNG_DPI, max: MAX_PNG_DPI, step: 48, group: 'output' },
+	PdfDpi:        { type: 'int', min: MIN_PNG_DPI, max: MAX_PNG_DPI, step: 48, group: 'output' },
 	PrintScale:    { type: 'int', min: 0, max: 100, step: 5, group: 'output', zeroLabel: '自动' },
 	fontURL:       { type: 'text', max: 2000, group: 'font', sanitize: 'fontURL' },
 	FontSource:    { type: 'object', shape: 'fontSource', group: 'font' },

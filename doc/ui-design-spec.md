@@ -90,7 +90,7 @@
 | `$z-modal` | 50 | 模态框（设置 / 分享二维码 / 预设导入） |
 | `$z-toast` | 60 | 轻提示 |
 | `$z-overlay` | 100 | 单字放大预览 |
-| `$z-menu` | 120 | 顶栏菜单 |
+| `$z-menu` | 120 | 下拉菜单浮层（Menu 组件） |
 | `$z-skip` | 300 | 跳转链接：必须最高 |
 
 - 样式中禁止裸写 z-index；定义↔消费双向完备由 `test/ui-primitives.test.mjs` 强制。
@@ -105,8 +105,8 @@
 | Select | `ui/Select.jsx` | `rp-select-field` / `rp-select` | `disabled`；label + hint |
 | Slider | `ui/Slider.jsx` | `rp-slider-field` / `rp-range` | 数值气泡；禁用 = 降权色 + `not-allowed` |
 | Field | `ui/Field.jsx` | `rp-field` | label + hint（可单独用于纯文本字段） |
-| Group | `ui/Group.jsx` | `rp-ui-group` | `variant="card"`（默认，可折叠：`is-collapsed`、`aria-expanded`、`persistKey` 持久化）；`variant="flat"`（静态小标题子分区，左朱砂竖条；卡片内部子分区与设置框各组使用） |
-| Menu | `ui/Menu.jsx` | `rp-menu` / `rp-menu-pop` | item `is-danger`；Esc 关闭并返还焦点 |
+| Group | `ui/Group.jsx` | `rp-ui-group` | `variant="card"`（默认，可折叠：`is-collapsed`、`aria-expanded`、`persistKey` 持久化）；`variant="flat"`（静态小标题子分区，左朱砂竖条；卡片内部子分区与设置框各组使用；标题 `tabIndex=-1` 可程序化聚焦） |
+| Menu | `ui/Menu.jsx` | `rp-menu` / `rp-menu-pop` | item `is-danger`；Esc 关闭并返还焦点（组件保留，外壳暂未接入；设置入口见 SideRail） |
 | Segmented | `ui/Segmented.jsx` | `rp-seg` | `rp-seg--sm`；项 `is-active`（`role="group"`） |
 | PanelFrame | `ui/PanelFrame.jsx` | `rp-ui-panel` | head（title + sub）+ body + actions |
 | Modal | `ui/SettingsDialog.jsx`、`ui/ShareQrModal.jsx` | `rp-ui-settings*` / `rp-ui-qr*` | scrim + 焦点陷阱 + Esc + `aria-modal` |
@@ -123,12 +123,22 @@
 ## 3. 布局骨架（断点 720px，CSS 与 JS `matchMedia` 一致）
 
 - **TopBar**：高 56px；seal（28×28 朱砂印章，点击回内容页）+ 品牌名/版本 +
-  本地模式 chip（灰点标记）+ 标题/保存态 + 主题分段（浅色/深色/跟随系统）+ 设置菜单。
-- **SideRail**：宽屏 88px（图标 + 文字标签）；底部折叠钮（双 chevron）——折叠即收起面板，仅留 rail；
-  窄屏 44px 纯图标条常驻。
+  本地模式 chip（灰点标记；可点击，直达设置·接入并定位「接入」组）+ 当前字帖名 + 主题分段（浅色/深色/跟随系统）。
+  （无保存态：Redux persist 同步落盘，产品无「未保存」概念，不显示任何保存指示。）
+- **SideRail**：宽屏 88px（图标 + 文字标签）；底部固定区 = 设置入口（齿轮，打开 SettingsDialog）
+  + 折叠钮（双 chevron，折叠即收起面板，仅留 rail）；窄屏 44px 纯图标条常驻。
+- **SettingsDialog**（应用级）：按生命周期四分区，顺序固定——
+  数据（一张卡四动作：配置 JSON 导出 / 导入 + 完整备份导出 / 导入；备份仅本地模式显示）/
+  接入（本机内核端口固定与测试）/ 更新（检查更新 + 版本历史）/ 关于（资源来源 + 版本文案）；
+  分区语义由 flat Group 标题承担（数据两卡合一为一张卡，不设分区小标题）。
+  顶栏 chip 传入 `focusGroup="access"` 滚动并聚焦该区组标题（flat 组标题 `tabIndex=-1`
+  支持程序化聚焦、不进 Tab 序）；侧栏入口不定位。
 - **PanelFrame**：宽屏定宽 320px 右侧面板；窄屏转为覆盖式抽屉（点 rail 开、点遮罩 / Esc 关），
-  scrim 暗化预览区。
-- **PreviewHost**：工具栏（视图切换 / 页工具）+ 舞台；纸张卡片宽度由版式（毫米）决定，
+  scrim 暗化预览区。面板内容按任务分层：rail 四区 = 内容 / 版式 / 输出 / 字帖库；
+  纸面字段（姓名 / 日期 / 页码 / 落款）归版式·页面与元信息，一键版式套用（快捷形态）归版式·整体风格；
+  「输出」分区固定为三段 flat Group：输出方式（按钮区）/ 打印（缩放 + 页码范围）/
+  导出（PDF / PNG 分辨率）；参数不再混排。
+- **PreviewHost**：仅舞台槽；纸张卡片宽度由版式（毫米）决定，
   超出横向滚动；宽屏右下角缩放条（`- / % / +` 与「适应」）。
 - 层级归属见 §1.5：外壳 25 / rail 26 / 顶栏 27 / 抽屉与遮罩 20–30 / 模态 50 / 菜单 120。
 

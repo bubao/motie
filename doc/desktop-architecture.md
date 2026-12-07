@@ -252,7 +252,7 @@ motie/
   （网络抖动 / GitHub 限流时不反复请求）；版本比较按 SemVer（含预发布语义：`x.y.z-beta < x.y.z`，
   无法解析保守视为相等）；HTTP 沿用 `http.DefaultTransport`，即尊重环境变量代理（`HTTPS_PROXY` /
   `HTTP_PROXY`）。未设置应用内代理项（与其余下载通道一致）。
-- **自动更新**：全链路已上线——检查扩展 assets（按平台 + 大小写后缀匹配）、`POST /api/update/install` 下载 + checksums 校验 + 原子替换、`/api/update/restart` detached helper 重启，前端「下载并安装 / 立即重启」；决策过程与被取代方案见 `doc/decision-log.md`（2026-11-27 评估 / 12-01 变更）。发布 v0.0.7 前需补一次手工端到端：macOS 覆盖安装 / 重签 / 去 quarantine 真机核对。
+- **自动更新**：全链路已上线——检查扩展 assets（按平台 + 大小写后缀匹配）、`POST /api/update/install` 下载 + checksums 校验 + 原子替换、`/api/update/restart` detached helper 重启，前端「下载并安装 / 立即重启」。macOS 按 hpic 路线只替换 `.app/Contents/MacOS/motie` 内核二进制（保留 Swift 壳与其他资源不动），备份回滚后整包 ad-hoc 重签；Windows / Linux 分别为 sidecar 退出覆盖 / tar.gz 原子替换。前端挂载即查 + 每 10 分钟静默轮询，发现新版本 toast 提醒且同版本只提醒一次，Release notes 结构化渲染（标题 / 列表 / 链接 / 代码块）。macOS 链路已在真实环境预验（2026-12-07）：0.0.5 内核的 /tmp 副本经真实 GitHub latest / 下载校验 / 单二进制替换 / ad-hoc 重签 / 重启后自报 0.0.6；不可达代理注入下 latest 报网络错误、install 返回 502 且旧内核未损。真机覆盖安装后的 Gatekeeper 行为以实际复验为准。另有 `GET /api/update/history`（最近 30 个正式 Release，预发布过滤，缓存口径同 latest），前端「设置 · 更新」提供「版本历史」折叠区（展开才拉取，条目复用 UpdateNotes 渲染）。重启 helper 透传原进程命令行参数（`--port` / `--bind`），避免更新重启后回落配置默认值；「已安装待重启」状态存 localStorage（TTL 2 小时），关闭设置或退出重开均可恢复提醒与一键重启入口。
 
 ## 13. 实现要点清单
 

@@ -70,3 +70,18 @@ func (s *Server) handleUpdateRestart(w http.ResponseWriter, r *http.Request) {
 		s.onShutdown()
 	}()
 }
+
+/* handleUpdateHistory 列出版本历史（最近若干正式 Release），供设置「更新」页查看；
+ * 失败按 502 处理（与 latest 同口径：上游问题，可稍后重试）。 */
+func (s *Server) handleUpdateHistory(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Update == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "update service unavailable"})
+		return
+	}
+	history, err := s.deps.Update.History(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, history)
+}

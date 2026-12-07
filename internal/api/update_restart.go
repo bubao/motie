@@ -20,9 +20,10 @@ import (
 /* restartParams 是生成 helper 脚本所需的运行时信息。 */
 type restartParams struct {
 	pid        int
-	exePath    string // 解析符号链接后的当前可执行文件
-	sidecar    string // windows：install 写出的 .motie_update_pending（可空）
-	bundlePath string // darwin：.app bundle 根
+	exePath    string   // 解析符号链接后的当前可执行文件
+	args       []string // 原进程命令行参数（透传给重开实例，如 --port / --bind）
+	sidecar    string   // windows：install 写出的 .motie_update_pending（可空）
+	bundlePath string   // darwin：.app bundle 根
 }
 
 /*
@@ -37,7 +38,9 @@ func (s *Server) startRestartHelper() error {
 	if real, lerr := filepath.EvalSymlinks(exe); lerr == nil && real != "" {
 		exe = real
 	}
-	p := restartParams{pid: os.Getpid(), exePath: exe}
+	// 透传原始命令行参数：否则以 --port / --bind 启动的用户在更新重启后会被静默
+	// 回落到配置默认值（端口漂移、监听地址变化），与 hpic restart.go 行为一致。
+	p := restartParams{pid: os.Getpid(), exePath: exe, args: append([]string(nil), os.Args[1:]...)}
 	switch runtime.GOOS {
 	case "darwin":
 		bundle, berr := resolveAppBundle(exe)
@@ -109,8 +112,9 @@ fi
 # 关闭更新前的原生壳（其加载的仍是旧版页面）
 pkill -f "Contents/MacOS/motie-shell" 2>/dev/null
 sleep 0.3
-open -n %s
-`, p.pid, shellQuote(p.bundlePath))
+open -n -a %s%s
+rm -f "$0"
+`, p.pid, shellQuote(p.bundlePath), openArgs(p.args))
 		return script, "/bin/sh", nil
 
 	case "windows":
@@ -134,8 +138,10 @@ goto go
 :force
 taskkill /F /PID %%PID%% >nul 2>&1
 :go
-%sstart "" %s
-`, p.pid, moveLine, quoteWin(p.exePath))
+%sstart "" %s%s
+rem 自删除（对齐 hpic：一次性脚本不得在临时目录累积）
+del "%%~f0"
+`, p.pid, moveLine, quoteWin(p.exePath), winArgs(p.args))
 		return script, "cmd", nil
 
 	default: // linux 及类 Unix
@@ -151,11 +157,44 @@ if kill -0 "$PID" 2>/dev/null; then
   kill -9 "$PID" 2>/dev/null
 fi
 if [ -f %s ]; then
-  nohup %s >/dev/null 2>&1 &
+  nohup %s%s >/dev/null 2>&1 &
 fi
-`, p.pid, shellQuote(p.exePath), shellQuote(p.exePath))
+rm -f "$0"
+`, p.pid, shellQuote(p.exePath), shellQuote(p.exePath), shellArgs(p.args))
 		return script, "/bin/sh", nil
 	}
+}
+
+/* shellArgs 把命令行参数逐个单引号转义后拼接，供 POSIX shell 脚本安全展开。 */
+func shellArgs(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = shellQuote(a)
+	}
+	return " " + strings.Join(parts, " ")
+}
+
+/* openArgs 生成 macOS `open --args` 后缀（无参数时为空串）。 */
+func openArgs(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return " --args" + shellArgs(args)
+}
+
+/* winArgs 把命令行参数逐个双引号包裹后拼接，供 cmd start 安全展开。 */
+func winArgs(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = quoteWin(a)
+	}
+	return " " + strings.Join(parts, " ")
 }
 
 /* shellQuote 以单引号包裹路径（' 替换为 '\''），用于 POSIX shell 字面量。 */

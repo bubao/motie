@@ -99,6 +99,12 @@ export interface InstallResult {
 	pending: boolean;
 }
 
+export interface UpdateHistoryEntry {
+	version: string;
+	published_at: string;
+	notes: string;
+}
+
 export const EVENTS = {
 	ConfigChanged: 'config.changed',
 	FileSaved: 'file.saved',

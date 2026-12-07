@@ -72,9 +72,14 @@
 	&::-webkit-scrollbar-thumb:hover { background: var(--ink-soft); }
 }
 
+/* 设置分区：数据 / 接入 / 更新 / 关于（应用级生命周期分组；S3 起语义由各 Group 标题承担） */
+.rp-ui-settings-section + .rp-ui-settings-section {
+	margin-top: t.$space-4;
+}
+
 .rp-ui-settings-about {
 	padding-top: t.$space-2;
-	margin-top: t.$space-2;
+	margin-top: t.$space-3;
 	border-top: 1px solid var(--line);
 	font-size: var(--fs-xs);
 	line-height: 1.6;

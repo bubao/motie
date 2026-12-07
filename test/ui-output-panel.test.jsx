@@ -1,5 +1,6 @@
 /**
- * 输出面板测试（M4）：动作区可达性、回调触发、本地模式门控、元信息字段。
+ * 输出面板测试（M4）：动作区可达性、回调触发、本地模式门控。
+ * 元信息字段已归样式页「页面与元信息」，用例见 ui-style-panel.test.jsx（S1 归位，见 doc/decision-log.md）。
  */
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -39,6 +40,13 @@ describe('ui/OutputPanel', function () {
 		}
 	});
 
+	it('元信息已迁出：输出页不再有姓名 / 落款等纸面字段', function () {
+		renderPanel();
+		expect(document.getElementById('metaName')).toBeNull();
+		expect(document.getElementById('showSignature')).toBeNull();
+		expect(screen.queryByRole('button', { name: /元信息/ })).toBeNull();
+	});
+
 	it('回调触发：分享链接 / 打印 / 导出 PNG', function () {
 		var onShareLink = vi.fn();
 		var onPrint = vi.fn();
@@ -76,20 +84,5 @@ describe('ui/OutputPanel', function () {
 		expect(scale.type).toBe('range');
 		fireEvent.change(scale, { target: { value: '90' } });
 		expect(store.getState().config.PrintScale).toBe(90);
-	});
-
-	it('元信息组默认折叠，展开后字段可达', function () {
-		renderPanel();
-		var title = screen.getByRole('button', { name: /元信息/ });
-		expect(title.getAttribute('aria-expanded')).toBe('false');
-		fireEvent.click(title);
-		expect(title.getAttribute('aria-expanded')).toBe('true');
-		expect(document.getElementById('metaName')).toBeTruthy();
-		expect(document.getElementById('showMeta')).toBeTruthy();
-		expect(document.getElementById('showPageNo')).toBeTruthy();
-		expect(document.getElementById('showScore')).toBeTruthy();
-		expect(document.getElementById('showSignature')).toBeTruthy();
-		fireEvent.change(document.getElementById('metaName'), { target: { value: '王小明' } });
-		expect(store.getState().config.Name).toBe('王小明');
 	});
 });

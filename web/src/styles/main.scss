@@ -705,21 +705,69 @@ select.rp-input:hover:not(:focus) {
 	color: var(--ink-soft);
 }
 
-/* 更新说明（Release notes）：等宽字体、保留换行、限高滚动，长文不撑破面板 */
+/* 更新说明（Release notes）：结构化 markdown 轻渲染，限高滚动，长文不撑破面板 */
 .rp-update-notes {
 	width: 100%;
-	max-height: 128px;
+	max-height: 160px;
 	overflow: auto;
 	margin: t.$space-1_5 0 0;
-	padding: 8px t.$space-2_5;
-	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	padding: t.$space-2 t.$space-2_5;
 	font-size: var(--fs-sm);
-	line-height: 1.5;
+	line-height: 1.6;
 	color: var(--ink-soft);
 	border: 1px solid var(--line);
 	border-radius: 8px;
-	white-space: pre-wrap;
-	word-break: break-word;
+
+	h2, h3 { margin: t.$space-2 0 t.$space-1; color: var(--ink); font-weight: 600; }
+	h2 { font-size: var(--fs-md); }
+	h3 { font-size: var(--fs-sm); }
+	p { margin: 0 0 t.$space-1_5; }
+	ul { margin: 0 0 t.$space-1_5; padding-left: t.$space-4; }
+	li { margin: 0 0 t.$space-1; }
+	a { color: var(--cinnabar); word-break: break-all; }
+	.rp-update-code {
+		margin: 0 0 t.$space-1_5;
+		padding: t.$space-1_5 t.$space-2;
+		background: var(--ui-subtle);
+		border-radius: 6px;
+		overflow: auto;
+	}
+	.rp-update-code code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: var(--fs-xs);
+		white-space: pre;
+	}
+}
+
+/* 版本历史（D2）：折叠列表，条目间分隔，复用 UpdateNotes 渲染每版 notes */
+.rp-update-hist {
+	width: 100%;
+	max-height: 280px;
+	overflow: auto;
+	margin: t.$space-1_5 0 0;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+
+	.rp-update-hist-item { padding: t.$space-2 t.$space-2_5; border-bottom: 1px dashed var(--line); }
+	.rp-update-hist-item:last-child { border-bottom: none; }
+	.rp-update-hist-item > h3 {
+		display: flex;
+		align-items: baseline;
+		gap: t.$space-1_5;
+		margin: 0 0 t.$space-1;
+		font-size: var(--fs-sm);
+		color: var(--ink);
+	}
+	.rp-update-hist-date {
+		font-size: var(--fs-xs);
+		font-weight: 400;
+		color: var(--ink-soft);
+	}
+	.rp-update-notes { /* 嵌套时去掉外框与限高，避免双重滚动 */
+		max-height: none;
+		padding: 0;
+		border: none;
+	}
 }
 
 .rp-hint-link {

@@ -1,12 +1,12 @@
 /**
  * 示例库（新 UI 层，M2 T2.2）：搜索 + 分类 chips + 本地收藏，仅列当前模式示例。
  * 选中示例 = 覆盖内容（可 Ctrl+Z 撤销）；收藏持久化在 localStorage。
+ * 只渲染列表本体，外层分区由调用方包裹（内容页「插入」组）。
  */
 import React, { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { setContent } from '../../store.js';
 import { SAMPLES, readSampleFavs, writeSampleFavs } from '../../core/index.js';
-import { Group } from '../Group.jsx';
 
 export function SourceSamples() {
 	const dispatch = useDispatch();
@@ -46,8 +46,8 @@ export function SourceSamples() {
 
 	if (samplesAll.length === 0) return null;
 
-	return (
-		<Group title="示例库" subtitle="按当前字帖类型筛选" defaultCollapsed={false}>
+	var body = (
+		<>
 			<div className="rp-field">
 				<label htmlFor="sampleSearch">搜索示例</label>
 				<input
@@ -111,6 +111,8 @@ export function SourceSamples() {
 					);
 				})}
 			</div>
-		</Group>
+		</>
 	);
+
+	return body;
 }

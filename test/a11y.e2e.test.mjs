@@ -244,16 +244,10 @@ function pickPage(send, key) {
 		+ 'for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-page")==='+JSON.stringify(key)+'){bs[i].click();return true}}return false})()');
 }
 
-/* 「更多」页已收编进顶栏设置菜单 → SettingsDialog（M5）：
- * 先开菜单点「设置…」，再确认对话框已挂载。 */
+/* 设置入口已回归左侧栏底部（旧版「更多」位置）：点击后确认 SettingsDialog 已挂载。 */
 function pickMore(send) {
-	return evaluate(send, '(function(){var b=document.querySelector("button[aria-haspopup=\\"menu\\"]");'
-		+ 'if(b){b.click();return true}return false})()')
-		.then(function () { return sleep(300); })
-		.then(function () {
-			return evaluate(send, '(function(){var it=document.querySelectorAll("[role=menuitem]");'
-				+ 'for(var i=0;i<it.length;i++){if(it[i].textContent.indexOf("设置")!==-1){it[i].click();return true}}return false})()');
-		})
+	return evaluate(send, '(function(){var bs=document.querySelectorAll(".rp-ui-rail-item");'
+		+ 'for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-page")==="settings"){bs[i].click();return true}}return false})()')
 		.then(function () { return sleep(400); })
 		.then(function () {
 			return evaluate(send, '(function(){return !!document.querySelector(".rp-ui-settings")})()');

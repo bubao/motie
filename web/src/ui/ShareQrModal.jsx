@@ -28,7 +28,7 @@ export function ShareQrModal({ qr, onClose, returnRef }) {
 				<h3 className="rp-ui-qr-title">扫码打开字帖</h3>
 				<canvas ref={canvasRef} className="rp-ui-qr-canvas" width="260" height="260"></canvas>
 				{!qr.matrix.ok && (
-					<p className="rp-ui-qr-note rp-ui-qr-warn">链接过长，二维码无法容纳；请使用「分享链接」或「设置 → 导出 JSON」。</p>
+					<p className="rp-ui-qr-note rp-ui-qr-warn">链接过长，二维码无法容纳；请使用「分享链接」或「设置 → 导出配置」。</p>
 				)}
 				{qr.matrix.ok && <p className="rp-ui-qr-note">约 {qr.chars} 字 · 链接长 {qr.url.length} 字符</p>}
 				<Button variant="primary" className="rp-ui-qr-close" onClick={function () { onClose(); }}>关闭</Button>

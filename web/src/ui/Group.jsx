@@ -38,7 +38,8 @@ export function Group({ title, subtitle, defaultCollapsed = false, persistKey, v
 	if (variant === 'flat') {
 		return (
 			<section className={'rp-ui-group rp-ui-group--flat' + (className ? ' ' + className : '')}>
-				<h3 className="rp-ui-group-title">{title}</h3>
+				{/* tabIndex=-1：不进 Tab 序，但允许程序化聚焦（设置框 focusGroup 定位分区标题） */}
+				<h3 className="rp-ui-group-title" tabIndex={-1}>{title}</h3>
 				{children}
 			</section>
 		);

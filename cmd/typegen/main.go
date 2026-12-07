@@ -254,7 +254,7 @@ var typeOrder = []string{
 	"PageSize", "Margin", "FontSource", "Config", "ServerMeta", "WorkspaceFile",
 	"FontEntry", "DocumentEntry", "FontLibrary", "ConfigResponse",
 	/* internal/api（更新检查 / 安装） */
-	"UpdateInfo", "UpdateAssets", "InstallResult",
+	"UpdateInfo", "UpdateAssets", "InstallResult", "UpdateHistoryEntry",
 }
 
 func genTypesTS(structs map[string]structInfo, events []eventConst) ([]byte, error) {

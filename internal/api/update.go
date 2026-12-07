@@ -33,6 +33,13 @@ type UpdateInfo struct {
 	Assets *UpdateAssets `json:"assets,omitempty"`
 }
 
+/* UpdateHistoryEntry 是 /api/update/history 的单条记录（设置「更新」页版本历史列表）。 */
+type UpdateHistoryEntry struct {
+	Version     string `json:"version"`
+	PublishedAt string `json:"published_at,omitempty"`
+	Notes       string `json:"notes,omitempty"`
+}
+
 /* UpdateAssets 是按平台匹配出的 Release 资产。 */
 type UpdateAssets struct {
 	BinaryURL   string `json:"binaryUrl"`
@@ -67,11 +74,21 @@ type Updater struct {
 	/* errCache 记录最近一次失败（含错误对象），TTL 内直接复用同一错误 */
 	errCache   *cachedFailure
 	errCacheAt time.Time
+
+	cachedHistory   []UpdateHistoryEntry
+	cachedHistoryAt time.Time
+	historyErrCache *cachedHistoryFailure
+	historyErrAt    time.Time
 }
 
 type cachedFailure struct {
 	info UpdateInfo
 	err  error
+}
+
+type cachedHistoryFailure struct {
+	entries []UpdateHistoryEntry
+	err     error
 }
 
 func NewUpdater(repo, current string) *Updater {

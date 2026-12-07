@@ -1,10 +1,12 @@
 /**
- * 元信息字段（M4 T4.1）：姓名 / 每页底部姓名日期 / 页码 / 得分栏 / 落款。
- * 字段与存储键同旧 MetaGroup（id 保持一致），仅控件外观升 rp-ui。
+ * 元信息字段：姓名 / 每页底部姓名日期 / 页码 / 得分栏 / 落款。
+ * 归属「样式 → 页面与元信息」组——这些是纸面外观字段，随版式走（S1 归位，见 doc/decision-log.md）。
+ * 字段与存储键同旧 MetaGroup（id 保持一致）。
  */
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { setField } from '../store.js';
+import './meta-fields.scss';
 
 export function MetaFields() {
 	var config = useSelector(function (s) { return s.config; });

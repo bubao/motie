@@ -68,8 +68,7 @@ console.log('  ok  ui/Group 支持 card / flat 两 variant');
 
 /* ⑤ flat 消费者齐全且无同名重复组 */
 const FLAT_CONSUMERS = [
-	['web/src/SettingsIO.jsx', '设置'],
-	['web/src/BackupGroup.jsx', '数据备份'],
+	['web/src/DataGroup.jsx', '数据'],
 	['web/src/ResourceModeGroup.jsx', '资源来源'],
 	['web/src/UpdateGroup.jsx', '更新'],
 	['web/src/AccessGroup.jsx', '接入'],
@@ -79,6 +78,10 @@ const FLAT_CONSUMERS = [
 for (const [file, title] of FLAT_CONSUMERS) {
 	const src = read(file);
 	assert.ok(src.includes('<Group title="' + title + '" variant="flat">'), file + ' 的「' + title + '」组应使用 variant="flat"');
+}
+/* S3：设置数据两卡合一——ConfigJsonField / BackupField 只出 field，不自带 Group */
+for (const f of ['web/src/SettingsIO.jsx', 'web/src/BackupGroup.jsx']) {
+	assert.ok(!read(f).includes('<Group'), f + ' 不应再包 Group（由 DataGroup 统一收口）');
 }
 const gridPanel = read('web/src/GridPanel.jsx');
 assert.ok(!gridPanel.includes('title="字格"'), 'GridPanel 不应再保留外层「字格」组（与 StylePanel 四卡片同名重复）');

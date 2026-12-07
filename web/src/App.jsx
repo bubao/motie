@@ -1,7 +1,8 @@
 /**
  * 应用外壳（新 UI 层，M2 T2.1）：顶栏 + 4 区导航 + 面板 + 预览。
  * 内核 / store / 渲染契约全部沿用；窄屏抽屉、空态引导、内容撤销、分享浮层等行为保持不变。
- * 「更多」各组暂由顶栏设置菜单进入（原页面组件保留，M5 收编完善）。
+ * 设置入口在左侧栏底部（旧版「更多」页能力已收编为设置对话框）；顶栏「本地模式」chip
+ * 可点击直达设置·接入（S2 设置重组，见 doc/decision-log.md）。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -21,17 +22,18 @@ import { usePdfExport } from './usePdfExport.js';
 import { useImageExport } from './useImageExport.js';
 import { usePrint } from './usePrint.js';
 import { pushToast, redoContent, setField, undoContent } from './store.js';
-import { Font, loadPinyin, setResourceMode, applyAssets, ContentModel, encodeShare, copyText, MAX_SHARE_URL_CHARS, buildQrMatrix } from './core/index.js';
+import { Font, loadPinyin, setResourceMode, applyAssets, ContentModel, encodeShare, copyText, MAX_SHARE_URL_CHARS, buildQrMatrix, snapshotConfig } from './core/index.js';
+import { downloadBlob, sanitizeFileName } from './fileUtils.js';
 import { useSheetLayout } from './hooks/useSheetLayout.js';
+import useAutoUpdateCheck from './hooks/useAutoUpdateCheck.js';
 import './ui/app-shell.scss';
 
 /* 各分区面板头：标题 + 一句话说明（IA：少概念、说人话） */
 var SECTION_HEADS = {
 	content: { title: '内容', sub: '先写什么，再练什么' },
-	style: { title: '样式', sub: '整体风格 · 字格 · 文字 · 页面细节' },
+	style: { title: '样式', sub: '整体风格 · 字格 · 文字 · 页面与元信息' },
 	output: { title: '输出', sub: '导出 PDF / 图片 · 打印 · 分享' },
-	library: { title: '字帖库', sub: '本机内容源 · 点击打开' },
-	more: { title: '设置', sub: '配置导入导出 · 备份 · 更新 · 资源' }
+	library: { title: '字帖库', sub: '本机内容源 · 点击打开' }
 };
 
 export default function App() {
@@ -51,7 +53,7 @@ export default function App() {
 	const { busy: imgBusy, progress: imgProgress, exportPng } = useImageExport();
 	const print = usePrint();
 
-	/* 当前分区：content / style / output / library（more 仅由顶栏设置菜单进入） */
+	/* 当前分区：content / style / output / library（设置为侧栏底部独立入口，不占分区） */
 	const [page, setPage] = useState('content');
 	/* 侧栏折叠态（U3）：宽屏收起设置面板、仅留细图标条，跨会话记忆；窄屏不生效（由抽屉控制） */
 	const [railCollapsed, setRailCollapsed] = useState(function () {
@@ -67,8 +69,10 @@ export default function App() {
 	const triggerRef = useRef(null);
 	/* 分享二维码浮层（D4）：{ url, chars, matrix }；null=关闭 */
 	const [shareQr, setShareQr] = useState(null);
-	/* 设置对话框（M5 T5.2）：顶栏菜单「设置…」打开，收编原「更多」页 */
+	/* 设置对话框（M5 T5.2；S2 重组）：侧栏底部「设置」打开，收编原「更多」页。
+	 * settingsFocus = 打开时定位的分区（data/access/update/about），null = 顶部 */
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [settingsFocus, setSettingsFocus] = useState(null);
 	/* 焦点返还目标：真正点击「分享二维码」的按钮（宽屏切页后 activeElement 可能是面板） */
 	const shareQrReturnRef = useRef(null);
 
@@ -185,6 +189,7 @@ export default function App() {
 	}
 
 	/* 每行格数上限 = 当前纸张 / 格子大小可容纳的列数（与 pageLayout 联约束一致，T0.5）。 */
+	useAutoUpdateCheck();
 	var colsMax = Math.max(1, useSheetLayout(config, { content: '', cols: 0 }).cols);
 	var colsValue = Math.min(config.Cols, colsMax);
 	/* 实际生效列数：单元重复（对齐 z2h 描红本）锁定为「描红数 + 1」，其余按 Cols / 自适应 */
@@ -217,13 +222,21 @@ export default function App() {
 		return function () { document.removeEventListener('keydown', onKeyDown); };
 	}, [dispatch]);
 
+	/* 超长分享兜底：导出配置 JSON（含内容与标题），对方用「设置 → 导入配置」打开即可练 */
+	function onExportShareJson() {
+		var file = sanitizeFileName(config.Title ? config.Title + '.json' : '墨帖分享.json');
+		downloadBlob(JSON.stringify(snapshotConfig(config), null, 2), file, 'application/json;charset=utf-8');
+		dispatch(pushToast({ type: 'success', text: '已导出分享 JSON：发给对方后，用「设置 → 导入配置」打开即可练。' }));
+	}
+
 	/* 分享链接（A1 / D4）：内容 + 当前模式版式编码进 URL hash，复制发给朋友打开即可练。 */
 	function onShareLink() {
 		var res = encodeShare(config);
 		if (!res.ok) {
 			dispatch(pushToast({
 				type: 'info',
-				text: '内容约 ' + res.chars + ' 字，链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；请用「设置 → 导出 JSON」分享。'
+				text: '内容约 ' + res.chars + ' 字，链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；请用「设置 → 导出配置」分享。',
+				action: { label: '导出配置', onClick: onExportShareJson }
 			}));
 			return;
 		}
@@ -240,7 +253,8 @@ export default function App() {
 		if (!res.ok) {
 			dispatch(pushToast({
 				type: 'info',
-				text: '内容约 ' + res.chars + ' 字，链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；二维码无法容纳，请用「设置 → 导出 JSON」分享。'
+				text: '内容约 ' + res.chars + ' 字，链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；二维码无法容纳，请用「设置 → 导出配置」分享。',
+				action: { label: '导出配置', onClick: onExportShareJson }
 			}));
 			return;
 		}
@@ -259,13 +273,13 @@ export default function App() {
 				theme={theme}
 				onThemeChange={function (v) { dispatch(setField({ key: 'Theme', value: v })); }}
 				localMode={backend === 'mock'}
-				menuItems={[{ value: 'settings', label: '设置…' }]}
-				onMenuSelect={function (v) { if (v === 'settings') setSettingsOpen(true); }}
+				onLocalClick={function () { setSettingsFocus('access'); setSettingsOpen(true); }}
 			/>
 			<div className="rp-body">
 				{/* no-print：打印 / PDF 只输出字帖纸张，外壳（侧栏 / 面板 / 抽屉）不进打印流（对齐 v0.0.6 契约） */}
 				<div className={'rp-shell no-print' + (railCollapsed ? ' is-collapsed' : '')}>
-					<SideRail page={page} collapsed={railCollapsed} onChange={pickSection} onToggleFold={toggleRail} />
+					<SideRail page={page} collapsed={railCollapsed} onChange={pickSection} onToggleFold={toggleRail}
+						onSettings={function () { setSettingsFocus(null); setSettingsOpen(true); }} />
 					<div className={'rp-panel-scrim' + (isNarrow && drawerOpen ? ' is-open' : '')} onClick={closeDrawer} aria-hidden="true" />
 					<PanelFrame
 						ref={panelRef}
@@ -308,8 +322,9 @@ export default function App() {
 					</PanelFrame>
 					{/* 分享二维码浮层（D4） */}
 					<ShareQrModal qr={shareQr} onClose={function () { setShareQr(null); }} returnRef={shareQrReturnRef} />
-					{/* 设置对话框（M5）：原「更多」页能力收编 */}
-					<SettingsDialog open={settingsOpen} onClose={function () { setSettingsOpen(false); }} />
+				{/* 设置对话框（M5；S2 四分区）：关闭时清空定位，避免下次从侧栏进入仍停在旧分区 */}
+				<SettingsDialog open={settingsOpen} focusGroup={settingsFocus}
+					onClose={function () { setSettingsOpen(false); setSettingsFocus(null); }} />
 				</div>
 				<PreviewHost>
 					<Preview pinyinReady={pinyinReady} printRange={printRange} />
