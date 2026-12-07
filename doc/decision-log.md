@@ -12,7 +12,7 @@
 - **2026-12-01 决策变更**：采纳 hpic 已验证的自研路线（HTTPS 下载 + checksums 校验 + 原子替换 +
   重启，复用现有 GitHub Release 归档产物），不引入 Sparkle / 证书体系；macOS 整包 zip 热替换 +
   ad-hoc 重签，Windows portable zip + sidecar，Linux tar.gz 直接替换。
-  完整方案、接口、平台矩阵与风险处置见 `doc/in-app-update-design.md`。
+  完整方案、接口、平台矩阵与风险处置见 `doc/desktop-architecture.md` §12。
 
 ## changelog 展示向 slidev 对齐
 
@@ -220,3 +220,17 @@
   （components.test.jsx 往返用例 + backup.test.jsx 合并用例 + file:// 真机验证）。
 - 验收：shared 118 / vitest 311 / lite-parity 717 / npm test 全量绿；CDP 实测混排逐字编辑、
   控笔 / 笔画剪影格不可编辑、以分享链接启动恢复数字模式全通过。
+
+## 文档清理：一次性设计稿下线、需求文档收口（2026-12-07）
+
+- 删除 `doc/in-app-update-design.md`：其中的一期方案已全部落地为代码
+  （`/api/update/install` 下载 + checksums + 原子替换、`/api/update/restart`
+  detached helper、前端「下载并安装 / 立即重启」），一次性设计稿已完成使命；
+  现行口径统一并入 `doc/desktop-architecture.md` §12（含 updater 缓存 / SemVer /
+  发布前手工端到端要求），代码与测试注释中的引用同步改指。
+- 编号式需求清单 `doc/next-features-todo.md` 此前已删除；本次清理其遗留引用
+  （代码 / 测试注释改指 `web-features.md` 功能地图条目），并把 `doc/web-features.md`
+  重写为「设计原则 + 渲染核心约束 + 功能地图 A–G + 关键口径 + 数据与存储」，
+  不再逐条标注「已实现 / 日期」。
+- 中间态跟踪文档按惯例直接删除而非归档；本次清理不涉及任何行为改动，
+  `npm test` 全量复跑通过。

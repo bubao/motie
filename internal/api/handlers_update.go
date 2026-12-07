@@ -8,7 +8,7 @@ import (
 )
 
 /* 更新相关写接口：检查之外的「下载安装」「重启生效」两步。
- * 设计见 doc/in-app-update-design.md §4.2 / §4.3。 */
+ * 设计见 doc/desktop-architecture.md §12。 */
 
 /* handleUpdateInstall 下载并就地替换指定版本（前端「下载并安装」按钮触发）。
  * version 必须等于 /api/update/latest 的 latest，防止装错版本。 */

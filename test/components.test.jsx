@@ -1878,7 +1878,7 @@ describe('笔画模式', function () {
 	});
 });
 
-describe('分享链接（doc/next-features-todo.md · A1 / D4）', function () {
+describe('分享链接（web-features.md · D4）', function () {
 	beforeEach(function () {
 		store.dispatch(resetHistory());
 	});
@@ -2598,7 +2598,7 @@ describe('接入设置（设置 · U6 端口固定）', function () {
 	});
 });
 
-/* 应用内更新（doc/in-app-update-design.md §4.5）：检查 → 下载安装 → 待重启。
+/* 应用内更新（doc/desktop-architecture.md §12）：检查 → 下载安装 → 待重启。
  * spy 直接打在共享 client 上（组件每次 sharedClient() 拿的是同一实例）。 */
 describe('更新组（设置 · 应用内安装）', function () {
 	afterEach(function () { vi.restoreAllMocks(); });

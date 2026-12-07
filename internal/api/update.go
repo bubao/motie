@@ -2,7 +2,7 @@
 //
 // 只查询「是否有新版 + 可热替换归档地址」，不自动下载/安装；
 // 安装 / 重启由显式的 POST /api/update/install、/api/update/restart 触发
-// （设计见 doc/in-app-update-design.md，§12 决策已变更）。
+// （设计见 doc/desktop-architecture.md §12）。
 package api
 
 import (

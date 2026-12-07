@@ -1,5 +1,5 @@
 /**
- * PNG 导出测试（doc/next-features-todo.md · A2）：直接驱动 useImageExport hook。
+ * PNG 导出测试（web-features.md · D2）：直接驱动 useImageExport hook。
  * core/index.js 的 renderPages 被替身替换（jsdom 无 canvas 2D），断言聚焦：
  * ① 以 image/png 格式渲染；② 逐张触发下载且文件名含标题 / 页码；③ 成功提示。
  */

@@ -17,7 +17,7 @@ import './styles/main.scss';
 /* 桌面端启动：先向 Go 内核取偏好（SSOT）再渲染；SSE config.changed 多标签 / 多窗口同步。
  * 内核与页面同源同进程，读取失败（极端时序）时退回 localStorage 初值。 */
 async function boot() {
-	/* 分享链接（doc/next-features-todo.md · A1）：hash 中 #s= 载荷优先级最高——
+	/* 分享链接（web-features.md · D4）：hash 中 #s= 载荷优先级最高——
 	 * 在桌面 prefs 之后应用，避免 PREFS_KEYS（Template / ZgType / 页边距等）覆盖分享版式；
 	 * 主题与字体来源仍跟随本机偏好（本地导入字体无法随链接转移）。 */
 	var shared = shareFromLocation(window.location);

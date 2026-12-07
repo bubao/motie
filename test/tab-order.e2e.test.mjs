@@ -4,7 +4,7 @@
  * 断言：
  *   1. 首个 Tab 落在跳转链接 .rp-skip-link（键盘用户第一站直达预览区）
  *   2. 整轮中没有任何隐藏元素（offsetParent=null 且非 fixed）获得焦点
- *   3. 关键锚点顺序符合阅读顺序：skip-link < rail「内容」< 「汉字」页签
+ *   3. 关键锚点顺序符合阅读顺序：skip-link < rail「内容」< 「混合」页签
  *      < 预览区字格 .hz-line < 缩放条 .rp-zoombar（画布先于浮动工具）
  *   4. 80 次 Tab 之内焦点循环回 skip-link（首尾闭合，不丢焦点）
  *
@@ -236,7 +236,7 @@ function idxOf(seq, pred, from) {
 		var iTab = idxOf(seq, isFirstTab, iRail + 1);
 		var iCell = idxOf(seq, isCell, iTab + 1);
 		var iZoom = idxOf(seq, isZoom, iCell + 1);
-		check('锚点顺序：rail「内容」→「汉字」页签 → 预览字格 → 缩放条',
+		check('锚点顺序：rail「内容」→「混合」页签 → 预览字格 → 缩放条',
 			iRail > iSkip1 && iTab > iRail && iCell > iTab && iZoom > iCell,
 			'skip=' + iSkip1 + ' rail=' + iRail + ' tab=' + iTab + ' cell=' + iCell + ' zoom=' + iZoom);
 

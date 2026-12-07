@@ -96,7 +96,7 @@ async function main() {
 		console.warn('       「本地字体」模式将无内置示例，可放入自有 ttf/otf/woff 后重新构建。');
 	}
 
-	/* 5. PWA（doc/next-features-todo.md · A5 / roadmap E1）：manifest + 图标 + Service Worker。
+	/* 5. PWA（web-features.md · E1）：manifest + 图标 + Service Worker。
 	 * http(s) 部署时可「添加到主屏幕」，打开一次后核心功能离线可用；file:// 直开与桌面壳
 	 * 不注册 SW（见 web/src/main.jsx）。缓存名注入 package.json 版本，升级即整体换缓存。 */
 	var pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));

@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { pushToast } from './store.js';
 import { renderPages as renderPagesCore, pngFilename, hasExportableContent } from './core/index.js';
 
-/* 导出 PNG（doc/next-features-todo.md · A2 / roadmap D2）：与 PDF 共用 renderPages
+/* 导出 PNG（web-features.md · D2）：与 PDF 共用 renderPages
  * 光栅化路径（同一份 SheetLayout / 同一套绘制，仅输出格式不同），纯前端完成——
  * 浏览器与桌面端均可使用。多页时逐张下载（每张一个文件，错峰触发避免被浏览器拦截）。 */
 

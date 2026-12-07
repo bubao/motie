@@ -24,7 +24,7 @@ import (
 
 /* 更新安装：下载归档 → sha256 校验 → 解档 → 原子替换。
  * 与 hpic updater.go 同构；差异：macOS 整包 .app 替换 + ad-hoc 重签，
- * 并补齐 hpic 缺失的 checksums 强校验。设计见 doc/in-app-update-design.md §4.2。 */
+ * 并补齐 hpic 缺失的 checksums 强校验。设计见 doc/desktop-architecture.md §12。 */
 
 /* installError 给安装失败分类，handler 据此映射 HTTP 状态码：
  * network = 上游下载失败（可重试）→ 502；validation = 归档 / 校验 / 布局问题

@@ -229,18 +229,16 @@ motie/
 - 服务模式的字体面板行为（成功渲染 / 404 隐藏 / 空清单隐藏）由 `test/lite-serve.e2e.test.mjs` 端到端锁定，与 Go `GET /lite/` 托管路径对应。
 - lite 的 UX 与标准版共享 `lite-src/vendor/`（与 `web/src/core` 同源的独立副本）与 `css` 字格逻辑，继续同步修复。
 
-## 11. 分阶段路线（建议 TODO 驱动）
+## 11. 落地状态
 
-0. ✅ **抽象与契约**（已完成）：`config / files / fonts / pdf` 接口与 DTO；`ipc/client.ts` + MockTransport。
-1. ✅ **Go 内核 + mac 壳 MVP**（已完成）：本地 HTTP + 同源校验 + 静态托管 + config 落盘 + txt 读写 + PDF 组装导出；Swift WKWebView 壳可用（含托盘 / Dock 重开与原生打印桥），未装 swiftc 时回退 Chromium `--app`。
-2. ✅ **桌面能力补齐**（已完成）：系统字体扫描 + 用户字体库（JSON 索引）；版式预设；最近文件。
-3. 🚧 **Windows / Linux 原生壳**：两平台当前一律走 Chromium 系 `--app` 回退（desktop_windows.go / desktop_linux.go），Go 侧挂载点为同目录 `motie-shell.exe` / `motie-shell`；两平台壳源码已备（`native_windows/motie-shell.cs`、`native_linux/motie-shell.c`），但无法在本机（macOS）编译 / 运行验证，首次目标机构建与行为核对见 `doc/native-shells.md`。已实测的有限子集：三平台交叉编译 / PE 资源链接 / 发布资产链生成都通过，`goreleaser release --snapshot` 产物内容正确（验证口径与细节见 `doc/decision-log.md`）。
-4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（全链路已上线：检查扩展 assets / `POST /api/update/install` 下载 + checksums 校验 + 原子替换、`/api/update/restart` detached helper 重启，前端「下载并安装 / 立即重启」；发版前手工端到端核对见 `doc/in-app-update-design.md` §8）。
-5. ✅ **三端接入统一**（已完成）：transport 自动探测（web 默认走 Go，见 §9.1）+ 本地模式标注 + 契约双向对照测试（`api-contract.test.mjs` / `transport-dto.test.jsx`）。
-6. ✅ **能力门收口**（已完成）：字体库 / 字帖 / 预设 / PDF / 导出 / 更新全部改读 `ui.backend`（见 §9.1.1），仅打印桥保留壳判定；补充 `detect-backend` 单测与 e2e。
-7. ✅ **本地模式持久化**（已完成）：mock 的配置 / 文件 / 字帖库 / 预设写入统一快照 `zitie.mock.v1`（字体仍在 IndexedDB），刷新不丢、旧 `zitie.config` 键自动迁移；`test/mock-persist.test.jsx` 锁定。
+已上线：抽象与契约（`config / files / fonts / pdf` DTO + `ipc/client.ts` + MockTransport）、Go 内核 + mac 壳 MVP（本地 HTTP + 同源校验 + 静态托管 + config 落盘 + txt 读写 + PDF 组装导出；Swift WKWebView 壳含托盘 / Dock 重开与原生打印桥，未装 swiftc 时回退 Chromium `--app`）、桌面能力补齐（系统字体扫描 / 用户字体库 / 版式预设 / 最近文件）、三端接入统一（transport 自动探测 + 契约双向对照测试）、能力门收口（全部改读 `ui.backend`）、本地模式持久化（mock 快照 `zitie.mock.v1`）。
 
-每阶段验收：`go test ./...` + 前端 `npm test` + typegen `-check` + 三平台（或至少 mac）真机冒烟。mac 真机冒烟已自动化兜底：`make check-contract` / `make test-backend`（-race）/ `make swift-ui`（原生壳编译）+ `npm test` 链内的 `test/real-backend.e2e.test.mjs`（真实 Go 内核端到端，见 §9.3）；Win / Linux 原生壳仍待目标机人工验收。
+仍待目标机验证 / 收口：
+
+- 🚧 **Windows / Linux 原生壳**：两平台当前一律走 Chromium 系 `--app` 回退（desktop_windows.go / desktop_linux.go），Go 侧挂载点为同目录 `motie-shell.exe` / `motie-shell`；两平台壳源码已备（`native_windows/motie-shell.cs`、`native_linux/motie-shell.c`），但无法在本机（macOS）编译 / 运行验证，首次目标机构建与行为核对见 `doc/native-shells.md`。已实测的有限子集：三平台交叉编译 / PE 资源链接 / 发布资产链生成都通过，`goreleaser release --snapshot` 产物内容正确（验证口径与细节见 `doc/decision-log.md`）。
+- 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`、Dock / 托盘（mac 壳已实现；Win/Linux 随原生壳一并待目标机）、自动更新（全链路上线；发布前手工端到端核对见 §12）。
+
+每阶段验收：`go test ./...` + 前端 `npm test` + typegen `-check` + 真机冒烟。mac 真机冒烟已自动化兜底：`make check-contract` / `make test-backend`（-race）/ `make swift-ui`（原生壳编译）+ `npm test` 链内的 `test/real-backend.e2e.test.mjs`（见 §9.3）；Win / Linux 原生壳仍待目标机人工验收。
 
 ## 12. 风险与未决问题
 
@@ -254,7 +252,7 @@ motie/
   （网络抖动 / GitHub 限流时不反复请求）；版本比较按 SemVer（含预发布语义：`x.y.z-beta < x.y.z`，
   无法解析保守视为相等）；HTTP 沿用 `http.DefaultTransport`，即尊重环境变量代理（`HTTPS_PROXY` /
   `HTTP_PROXY`）。未设置应用内代理项（与其余下载通道一致）。
-- **自动更新是否引入下载**：✅ 已评估（2026-11-27 曾维持只检查 + 提示下载地址，理由是 Sparkle 依赖 appcast / 签名 / 公证体系），2026-12-01 改为应用内下载 + 校验 + 热替换，不引入 Sparkle / 证书体系；完整方案见 `doc/in-app-update-design.md`，被取代方案的评估理由见 `doc/decision-log.md`。
+- **自动更新**：全链路已上线——检查扩展 assets（按平台 + 大小写后缀匹配）、`POST /api/update/install` 下载 + checksums 校验 + 原子替换、`/api/update/restart` detached helper 重启，前端「下载并安装 / 立即重启」；决策过程与被取代方案见 `doc/decision-log.md`（2026-11-27 评估 / 12-01 变更）。发布 v0.0.7 前需补一次手工端到端：macOS 覆盖安装 / 重签 / 去 quarantine 真机核对。
 
 ## 13. 实现要点清单
 

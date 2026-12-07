@@ -1,5 +1,5 @@
 /**
- * 分享链接（doc/next-features-todo.md · A1 / roadmap D4）。
+ * 分享链接（web-features.md · D4）。
  * 把「内容 + 当前模式版式」编码进 URL hash（#s=…），收件人打开链接即见同一张字帖。
  *
  * 载荷 = pickModeSnapshot(cfg)：仅当前模式的版式快照（模板 / 字格 / 页边距 / 行距 /

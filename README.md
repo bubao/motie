@@ -2,7 +2,7 @@
 
 # 墨帖 · motie
 
-**输入汉字，实时生成可打印、可导出 PDF 的练字字帖。**
+**输入内容（汉字 / 数字 / 字母自由混排），实时生成可打印、可导出 PDF 的练字字帖。**
 
 一套核心，三种形态：浏览器单文件（做字帖）、Kindle 练字版（离线描红）、Go + WebView 桌面版（本机服务 + 原生窗口 + 应用内更新）。
 
@@ -36,7 +36,7 @@
 
 ## 快速开始
 
-**桌面版（推荐）** — 到 [Releases](https://github.com/bubao/motie/releases) 下载对应系统安装包：macOS `.dmg` / `.zip`、Windows 便携 zip / NSIS 安装器、Linux tar.gz / deb / rpm。打开即用，支持应用内检查更新与一键下载安装（macOS / Windows / Linux 策略不同，见[更新机制设计](doc/in-app-update-design.md)）。
+**桌面版（推荐）** — 到 [Releases](https://github.com/bubao/motie/releases) 下载对应系统安装包：macOS `.dmg` / `.zip`、Windows 便携 zip / NSIS 安装器、Linux tar.gz / deb / rpm。打开即用，支持应用内检查更新与一键下载安装（macOS / Windows / Linux 策略不同）。
 
 **浏览器版（免安装）** — 构建后把整个 `dist/` 目录拷到本地或任意静态托管：
 
@@ -69,7 +69,7 @@ dev 页面会把 `/api` **同源代理**到本机内核（端口取自 Go `Defau
 | 定位 | **做字帖**（生成 / 打印 / 导出 PDF），也可练字 | **练字**（离线，黑白墨水屏精简） |
 | 适用环境 | 现代浏览器（Chrome / Edge / Firefox / Safari） | Kindle 实验浏览器及其他老式浏览器 |
 | 技术形态 | React 18 + Redux + Vite，构建为单文件 | ES5 + 常规 CSS，单文件自包含 |
-| 体积 | 约 490 KB（默认构建；笔顺 / 拼音走 CDN，PDF 由桌面内核组装） | 约 44 KB，无外部依赖 |
+| 体积 | 约 500 KB（默认构建；笔顺 / 拼音走 CDN，PDF 由桌面内核组装） | 约 43 KB，无外部依赖 |
 | 偏好存储 | localStorage（键 `zitie.config`，两版共用） | 同键，仅内容 / 字格样式 / 字体地址 |
 
 老设备会由入口脚本自动选择练字版，见[浏览器识别](doc/browser-detect.md)。
@@ -130,11 +130,11 @@ npm run vendor       # 下载 hanzi-writer / pinyin-pro 到 vendor/
 ## 文档
 
 - [技术说明](doc/architecture.md)：框架 / 构建、共享核心、模块清单、打印与目录结构
-- [网页功能设计](doc/web-features.md)：功能地图、优先级与分期
+- [网页功能设计](doc/web-features.md)：功能地图、关键口径与数据 / 存储设计
 - [桌面版架构设计](doc/desktop-architecture.md)：Go 内核 + 内嵌 React + 平台 WebView 壳（含落地状态）
+- [UI 设计规范](doc/ui-design-spec.md)：颜色 / 字号 / 间距 / 层级令牌与组件基线
 - [练字版（Kindle）说明](doc/lite-kindle.md)：定位与交互、服务模式（字体发布 / 列表）
 - [浏览器识别](doc/browser-detect.md)：能力探测、UA 特征与 URL 覆盖参数
-- [更新机制设计](doc/in-app-update-design.md)：应用内更新接口与三平台替换策略
 - [常见问题](doc/faq.md)
 - [更新日志](CHANGELOG.md)：手工维护的版本变更记录（进行中变更写入 [Unreleased] 段；终端查看已发布历史用 `motie changelog`）
 

@@ -13,3 +13,5 @@ URL 参数：
 - `?force=modern`：强制留在完整版
 - `?force=lite`：强制去练字版
 - `?nodetect=1`：关闭自动跳转（调试用）
+
+桌面壳由内核注入 `__MOTIE_DESKTOP__`，直接跳过检测（永远留在完整版）。

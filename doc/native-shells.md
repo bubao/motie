@@ -15,8 +15,8 @@
 | 平台 | 源码 | 状态 |
 | --- | --- | --- |
 | macOS | `native_macos/main.swift`（WKWebView） | ✅ 可用：菜单 / Dock / 托盘 / 加载重试 / alert·confirm·prompt / 外链 / JS 桥 fullscreen·print |
-| Linux | `native_linux/motie-shell.c`（GTK3 + WebKit2GTK） | 🚧 源码已备，**本机不可编译/运行**；源码已对照 gi-docgen stable 复核并修正，仍需在目标机首次构建验证 |
-| Windows | `native_windows/motie-shell.cs`（WinForms + WebView2） | 🚧 源码已备，**本机不可编译/运行**；源码已对照 Microsoft Learn / .NET 文档复核并修正，仍需在目标机首次构建验证 |
+| Linux | `native_linux/motie-shell.c`（GTK3 + WebKit2GTK） | 🚧 源码与构建脚本已备；本机（macOS）无法编译 / 运行，三平台交叉编译已通过，待目标机首次构建验证 |
+| Windows | `native_windows/motie-shell.cs`（WinForms + WebView2） | 🚧 源码与构建脚本已备；本机（macOS）无法编译 / 运行，PE 资源链接与发布资产链已通过，待目标机首次构建验证 |
 
 > mac 壳的「关窗隐藏而非退出」（Dock 常驻）在 Linux/Windows 无对等托盘设计；这两平台取
 > **关窗即退出壳进程**。内核服务是独立进程，不受影响，再次启动由内核单实例探测处理。
@@ -59,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File native_windows\build-windows-shell.ps1 
 
 ## 已知缺口 / 未验证项
 
-- 两平台壳均**未经编译与运行验证**（本机 macOS 无法构建）；上述复核只覆盖 API 用法与签名，运行时行为仍需目标机确认。首次构建失败时以 gi-docgen / WebView2 官方文档为准并回填。
+- 两平台壳均**未经真机运行验证**（本机 macOS 无法构建）；交叉编译 / PE 资源链接 / 发布资产链等可在 mac 侧验证的部分已通过，运行时行为仍需目标机确认。首次构建失败时以 gi-docgen / WebView2 官方文档为准并回填。
 - Linux 未接 alert / confirm / prompt 原生面板（走 WebKitGTK 默认行为）。
 - Windows `print` 依赖较新 WebView2 Runtime 的 `PrintAsync`，旧 Runtime 会弹提示而非打印。
 - `alert/confirm/prompt` 在 WebView2 下为内置弹窗，与 mac 原生面板外观不同。

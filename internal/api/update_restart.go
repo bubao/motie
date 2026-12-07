@@ -15,7 +15,7 @@ import (
  *   - windows：等旧内核退出 → 覆盖 sidecar 待更新文件（运行中锁定的补偿）→ start
  *   - linux  ：等旧内核退出 → nohup 重开
  * Win/Linux 的浏览器 --app 窗口由前端在收到重启响应后自行 window.close()。
- * 设计见 doc/in-app-update-design.md §4.3。 */
+ * 设计见 doc/desktop-architecture.md §12。 */
 
 /* restartParams 是生成 helper 脚本所需的运行时信息。 */
 type restartParams struct {
