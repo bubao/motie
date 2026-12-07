@@ -488,3 +488,21 @@
 - 同步文档：`doc/ui-design-spec.md`（顶栏 / 输出 / 预览）、`doc/web-features.md` §4
   新增「输出分区」「打开 txt 双入口」两条。
 - 验收：vitest 18 文件 / 335 测试全绿；a11y / tab-order e2e 随 `npm test` 全链 RC=0。
+
+## v0.0.7 发布（2026-12-08）
+
+- 发布内容：设置四区重组与数据两卡合一、输出面板三段分区、示例库 / 笔画库默认折叠、
+  顶栏假「已保存」移除、统计副标题随模式、`/api/update/history` 与版本历史、
+  待重启持久化与重启参数透传；文档去除中间态表述；CHANGELOG [Unreleased] → [v0.0.7]。
+- 流程：内容提交 ef0b95c → `scripts/release.sh --commit`（VERSION/package.json/
+  package-lock 同步 0.0.7、提交 75d3c8b、tag v0.0.7、push master+tag）→ CI Release。
+- **CI 首跑失败**：gate 的 vitest 2 例失败——待重启持久化用例把 seed/checkUpdate 版本号
+  写死（0.0.6/0.0.7/0.0.8），本机在旧版本号（0.0.6）下全绿，v0.0.7 检出时
+  「记录版本 == 当前版本」卡片被按设计清除，断言落空。修复 f401272：改用
+  `bump(__ZITIE_VERSION__)` 相对构造 NEWER/NEWEST，任何版本下语义不变；本地在
+  0.0.7 环境下复验 335 passed。tag 删除重打指向 f401272，重跑 Release 8m19s 成功，
+  GitHub Release 资产矩阵齐全（macOS dmg/zip×2 架构、Win setup/portable/exe、
+  Linux tar/deb/rpm + 校验和）。
+- 注：`release.sh` 的 CHANGELOG 提取预览在当前双引号转义下会把历史章节一并带出，
+  仅影响本地预览打印；GitHub Release notes 走 goreleaser `changelog.use: git`
+  （feat/fix 提交过滤 + header 矩阵），不读 CHANGELOG.md。
