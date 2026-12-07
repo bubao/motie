@@ -24,7 +24,7 @@
 | `web/src/core/content.js`（parse / paginate / 空临格语义） | **原样复用**（纯逻辑 ESM） |
 | `web/src/core/sheet-layout.js`、`pdf.js`、`config.js`、`font-store.js`、`font.js` | 原样复用；IndexedDB 字体仓库在桌面端切到 Go 字体服务 |
 | `web/src/core/pinyin.js`、`stroke-order.js`、`assets.js`（CDN / vendor 加载器） | 复用；桌面端可默认 `vendor` 本地化，彻底离线 |
-| `css/main.css`、`web/src/*`（React 面板 / 预览 / 放大层） | 复用；把「存储 / 文件 / 打印 / 字体」调用切到 IPC 客户端 |
+| `css/*.scss`（原 main.css）、`web/src/*`（React 面板 / 预览 / 放大层） | 复用；把「存储 / 文件 / 打印 / 字体」调用切到 IPC 客户端 |
 | `lite/`、`lite-src/` | **独立保留**，桌面 Go server 经 `/lite/` 托管（零依赖单文件） |
 | `test/shared.test.js` | 共享核心测试继续跑；新增 Go 侧契约测试 |
 
@@ -180,7 +180,7 @@ motie/
 
 唯一例外是**打印桥**：`isDesktopEnv()`（原生窗口）保留用于 WKWebView 的 Swift 打印调用——web 即便在线也只是浏览器 `window.print()`，不走原生面板。
 
-本地模式另设**整包数据备份**入口（「更多」页数据备份组，仅 `ui.backend === 'mock'` 显示）：`core/backup.ts` 把统一快照打成带校验头（app / kind / version）的 JSON 导出，导入为合并语义（预设同名跳过、文件与字帖按 path 去重、字帖 id 冲突重分配、保留本机草稿 Content / Title），写回 `zitie.mock.v1` 后刷新生效。桌面端数据在 Go 侧磁盘，不经此入口。
+本地模式另设**整包数据备份**入口（顶栏「设置…」对话框 · 数据备份组，仅 `ui.backend === 'mock'` 显示）：`core/backup.ts` 把统一快照打成带校验头（app / kind / version）的 JSON 导出，导入为合并语义（预设同名跳过、文件与字帖按 path 去重、字帖 id 冲突重分配、保留本机草稿 Content / Title），写回 `zitie.mock.v1` 后刷新生效。桌面端数据在 Go 侧磁盘，不经此入口。
 
 ### 9.2 本地模式的界面语义
 
@@ -235,7 +235,7 @@ motie/
 1. ✅ **Go 内核 + mac 壳 MVP**（已完成）：本地 HTTP + 同源校验 + 静态托管 + config 落盘 + txt 读写 + PDF 组装导出；Swift WKWebView 壳可用（含托盘 / Dock 重开与原生打印桥），未装 swiftc 时回退 Chromium `--app`。
 2. ✅ **桌面能力补齐**（已完成）：系统字体扫描 + 用户字体库（JSON 索引）；版式预设；最近文件。
 3. 🚧 **Windows / Linux 原生壳**：两平台当前一律走 Chromium 系 `--app` 回退（desktop_windows.go / desktop_linux.go），Go 侧挂载点为同目录 `motie-shell.exe` / `motie-shell`；两平台壳源码已备（`native_windows/motie-shell.cs`、`native_linux/motie-shell.c`），但无法在本机（macOS）编译 / 运行验证，首次目标机构建与行为核对见 `doc/native-shells.md`。已实测的有限子集：三平台交叉编译 / PE 资源链接 / 发布资产链生成都通过，`goreleaser release --snapshot` 产物内容正确（验证口径与细节见 `doc/decision-log.md`）。
-4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（检查已上线；下载 + 校验 + 热替换方案见 `doc/in-app-update-design.md`，决策过程见 `doc/decision-log.md`）。
+4. 🚧 **打磨**：完全离线（vendor 内联已支持 `--vendor` 构建）、Go server 托管 `/lite/`（已实现）、Dock / 托盘（mac 壳已实现：状态栏图标 + 菜单 / Dock 点击重开 / 关窗隐藏；Win/Linux 随原生壳一并待目标机）、自动更新（全链路已上线：检查扩展 assets / `POST /api/update/install` 下载 + checksums 校验 + 原子替换、`/api/update/restart` detached helper 重启，前端「下载并安装 / 立即重启」；发版前手工端到端核对见 `doc/in-app-update-design.md` §8）。
 5. ✅ **三端接入统一**（已完成）：transport 自动探测（web 默认走 Go，见 §9.1）+ 本地模式标注 + 契约双向对照测试（`api-contract.test.mjs` / `transport-dto.test.jsx`）。
 6. ✅ **能力门收口**（已完成）：字体库 / 字帖 / 预设 / PDF / 导出 / 更新全部改读 `ui.backend`（见 §9.1.1），仅打印桥保留壳判定；补充 `detect-backend` 单测与 e2e。
 7. ✅ **本地模式持久化**（已完成）：mock 的配置 / 文件 / 字帖库 / 预设写入统一快照 `zitie.mock.v1`（字体仍在 IndexedDB），刷新不丢、旧 `zitie.config` 键自动迁移；`test/mock-persist.test.jsx` 锁定。

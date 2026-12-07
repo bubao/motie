@@ -8,10 +8,10 @@ import { initSharedClient, backendKind } from './ipc/client.ts';
 import { EVENTS } from './generated/types';
 import App from './App.jsx';
 /* 字帖本体样式（字格 / 分页 / 打印规则）交给 Vite 打包，dev 注入、build 合并。
- * 顺序契约：main.css（设计变量 / 全局元素 / 画布与打印变量）先加载，styles.css
+ * 顺序契约：main.scss（设计变量 / 全局元素 / 画布与打印变量）先加载，styles/main.scss
  * （React 壳层与预览几何）后加载；同权重冲突时后者覆盖前者，勿随意调换。 */
-import '../../css/main.css';
-import './styles.css';
+import '../../css/main.scss';
+import './styles/main.scss';
 
 
 /* 桌面端启动：先向 Go 内核取偏好（SSOT）再渲染；SSE config.changed 多标签 / 多窗口同步。

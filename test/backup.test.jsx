@@ -10,6 +10,7 @@ import {
 	mergeBackup,
 	readSnapshot
 } from '../web/src/core/backup.ts';
+import { STORAGE_KEY } from '../web/src/core/config.js';
 
 function writeSnapshot(snap) {
 	window.localStorage.setItem(MOCK_STATE_KEY, JSON.stringify(snap));
@@ -145,5 +146,77 @@ describe('core/backup：合并语义', function () {
 		expect(snap.config.Title).toBe('包标题');
 		expect(snap.documents[0].id).toBe(3);
 		expect(result.nextDocId).toBe(4);
+	});
+
+	it('配置块保留非入口类型（number / pinyin）的模式与类型记忆（P2）', function () {
+		writeSnapshot({
+			config: { Theme: 'dark', Mode: 'hanzi', Content: '本机草稿' },
+			files: {}, recent: [], documents: [], nextDocId: 1, presets: {}
+		});
+		var payload = {
+			app: 'motie', kind: 'zitie-backup', version: 1, exportedAt: '',
+			config: {
+				Theme: 'light',
+				Mode: 'pinyin',
+				ZgType: '5',
+				Content: 'ā á ǎ à',
+				ModeStates: { number: { Content: '12345', ZgType: '7', Template: 'grid', RepeatCount: 3 } }
+			},
+			files: {}, recent: [], documents: [], nextDocId: 1, presets: {}
+		};
+		var result = mergeBackup(payload);
+		expect(result).not.toBeNull();
+		if (!result) return;
+		/* 同步主键（reload 后 loadConfig 读它）：模式 / 字格 / 类型记忆生效 */
+		var main = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+		expect(main.Mode).toBe('pinyin');
+		expect(main.ZgType).toBe('5');
+		expect(main.ModeStates.number.ZgType).toBe('7');
+		/* 既有草稿策略不变：本机 Content 不被包内内容覆盖 */
+		expect(main.Content).toBe('本机草稿');
+		expect(readSnapshot().config.Mode).toBe('pinyin');
+	});
+});
+
+describe('core/backup：配置主键（zitie.config）为唯一真源', function () {
+	it('导出取主键最新值，快照 config 陈旧不用', function () {
+		writeSnapshot({ config: { Theme: 'light', Content: '旧值' } });
+		window.localStorage.setItem('zitie.config', JSON.stringify({ Theme: 'dark', Content: '最新编辑' }));
+		var text = encodeBackup();
+		expect(text).not.toBeNull();
+		var parsed = parseBackup(text);
+		if (!parsed.ok) return;
+		expect(parsed.payload.config.Theme).toBe('dark');
+		expect(parsed.payload.config.Content).toBe('最新编辑');
+	});
+
+	it('主键缺失或损坏时回退快照 config', function () {
+		writeSnapshot({ config: { Theme: 'light' } });
+		expect(readSnapshot().config.Theme).toBe('light');
+		window.localStorage.setItem('zitie.config', '{坏 JSON');
+		expect(readSnapshot().config.Theme).toBe('light');
+		window.localStorage.setItem('zitie.config', 'null');
+		expect(readSnapshot().config.Theme).toBe('light');
+		window.localStorage.removeItem('zitie.config');
+		expect(readSnapshot().config.Theme).toBe('light');
+	});
+
+	it('合并后同步刷新配置主键（否则 reload 后导入设置不生效）', function () {
+		writeSnapshot({
+			config: { Theme: 'system', Title: '本机标题', Content: '本机草稿' },
+			files: {}, recent: [], documents: [], nextDocId: 1, presets: {}
+		});
+		window.localStorage.setItem('zitie.config', JSON.stringify({ Theme: 'system', Title: '本机标题', Content: '本机草稿' }));
+		var payload = {
+			app: 'motie', kind: 'zitie-backup', version: 1, exportedAt: '',
+			config: { Theme: 'dark', Title: '包标题', Content: '包内容' },
+			files: {}, recent: [], documents: [], nextDocId: 1, presets: {}
+		};
+		var result = mergeBackup(payload);
+		expect(result).not.toBeNull();
+		var main = JSON.parse(window.localStorage.getItem('zitie.config'));
+		expect(main.Theme).toBe('dark');        /* 包内偏好覆盖 */
+		expect(main.Title).toBe('本机标题');     /* 本机草稿保留 */
+		expect(main.Content).toBe('本机草稿');
 	});
 });

@@ -1,0 +1,82 @@
+/* 设置对话框（M5 T5.2） */
+@use '../styles/tokens' as t;
+
+.rp-ui-settings-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: t.$z-modal;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(28, 26, 24, 0.48);
+}
+
+.rp-ui-settings {
+	display: flex;
+	flex-direction: column;
+	width: min(430px, calc(100vw - 32px));
+	/* 加高首屏：常规视口下设置项可完整呈现；矮视口仍可滚（见 body 滚动反馈） */
+	max-height: min(880px, calc(100vh - 40px));
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	box-shadow: 0 12px 32px rgba(28, 26, 24, 0.24);
+}
+
+.rp-ui-settings-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: t.$space-2 t.$space-3;
+	border-bottom: 1px solid var(--line);
+}
+
+.rp-ui-settings-title {
+	font-size: var(--fs-md);
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.rp-ui-settings-close {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	font-size: var(--fs-lg);
+	line-height: 1;
+	color: var(--ink-soft);
+	background: transparent;
+	border: 0;
+	border-radius: var(--radius);
+	cursor: pointer;
+
+	&:hover { background: var(--ui-subtle); color: var(--ink); }
+}
+
+.rp-ui-settings-body {
+	/* flex column 内允许收缩并滚动（min-height:0 防止内容撑破 max-height） */
+	min-height: 0;
+	overflow-y: auto;
+	padding: t.$space-2 t.$space-3 t.$space-3;
+	/* 滚动反馈：细滚动条常显，避免「设置项被裁掉却看不出可滚」 */
+	scrollbar-width: thin;
+	scrollbar-color: var(--ink-faint) transparent;
+
+	&::-webkit-scrollbar { width: 10px; }
+	&::-webkit-scrollbar-track { background: transparent; }
+	&::-webkit-scrollbar-thumb {
+		background: var(--ink-faint);
+		border: 2px solid transparent;
+		background-clip: padding-box;
+		border-radius: 5px;
+	}
+	&::-webkit-scrollbar-thumb:hover { background: var(--ink-soft); }
+}
+
+.rp-ui-settings-about {
+	padding-top: t.$space-2;
+	margin-top: t.$space-2;
+	border-top: 1px solid var(--line);
+	font-size: var(--fs-xs);
+	line-height: 1.6;
+	color: var(--ink-faint);
+}

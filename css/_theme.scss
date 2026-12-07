@@ -1,0 +1,133 @@
+/* ==================== 设计变量 ====================
+ * 颜色字面值唯一真源在 css/_palette.scss；此处只做「常量 → CSS 变量」绑定，
+ * 亮 / 暗两套覆盖。组件一律 var(--…) 消费。 */
+
+@use 'palette' as pal;
+
+:root {
+	--paper: #{pal.$c-paper};
+	--sheet: #{pal.$c-sheet};
+	--ink: #{pal.$c-ink};
+	--ink-soft: #{pal.$c-ink-soft}; /* 与 --paper 对比度 ≥4.5（WCAG AA，U1） */
+	--ink-faint: #{pal.$c-ink-faint};
+	--line: #{pal.$c-line};
+	--cinnabar: #{pal.$c-cinnabar};
+	--cinnabar-deep: #{pal.$c-cinnabar-deep};
+	/* 朱砂实底上的反白（主按钮 / 印章 / 二维码关闭）：两主题同值 */
+	--on-accent: #{pal.$c-white};
+	--grid-size: 80px;
+	--ink-rgb: 176, 58, 44;   /* 文字颜色（RGB 分量），由 JS 按配置覆盖 */
+	--ink-alpha: .62;         /* 文字深浅，由 JS 按配置覆盖 */
+	--row-gap: .12;           /* 行距（格倍数），由 JS 覆盖 */
+	--radius: 6px;
+	--shadow: 0 1px 2px rgba(35, 38, 43, .05), 0 10px 30px rgba(35, 38, 43, .07);
+	--dot: rgba(35, 38, 43, .04); /* 背景圆点 */
+	--ui-subtle: #{pal.$c-ui-subtle};       /* 标签 / 次要底 */
+	--ui-active: #{pal.$c-ui-active};       /* 选中态底 */
+	--ui-active-warm: #{pal.$c-ui-active-warm};  /* 选中态暖底（模板 / 字体） */
+	/* 语义状态色（toast 左边条 / 星标）：随主题切换，避免深色下沿用浅色值偏暗 */
+	--star: #{pal.$c-star};
+	--success: #{pal.$c-success};
+	--info: #{pal.$c-info};
+	--font-kai: "Kaiti SC", "STKaiti", "KaiTi", "TW-Kai", "DFKai-SB", serif;
+	--font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+	/* 界面字号档（F2）：界面控件 / 标题 / 辅助共用；预览纸内字号由毫米值派生，不入档 */
+	--fs-xs: 11px;   /* 辅助小字：模板别名、字段提示、标签 */
+	--fs-sm: 12px;   /* 控件默认：按钮、输入、列表项、页码 */
+	--fs-md: 13px;   /* 正文级控件：字段标题、折叠标题、面板正文 */
+	--fs-lg: 15px;   /* 区块标题 / 浮层标题 */
+	--fs-xl: 16px;   /* 页面标题 / 品牌名 */
+	--fs-2xl: 22px;  /* 展示用：字体预览 / 空态图标 */
+	/* 原生控件（select 弹层 / checkbox / 滚动条）配色跟随主题；
+	 * 未声明时深色界面会弹出浅色系统菜单（WKWebView 同样按 color-scheme 渲染） */
+	color-scheme: light;
+}
+
+/* 深色主题：只覆盖变量，组件样式不变（由 html 上的 data-theme 驱动） */
+html[data-theme="dark"] {
+	--paper: #{pal.$cd-paper};
+	--sheet: #{pal.$cd-sheet};
+	--ink: #{pal.$cd-ink};
+	--ink-soft: #{pal.$cd-ink-soft};
+	--ink-faint: #{pal.$cd-ink-faint};
+	--line: #{pal.$cd-line};
+	--cinnabar: #{pal.$cd-cinnabar};
+	--cinnabar-deep: #{pal.$cd-cinnabar-deep};
+	--on-accent: #{pal.$c-white};
+	--shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .5);
+	--dot: rgba(255, 255, 255, .05);
+	--ui-subtle: #{pal.$cd-ui-subtle};
+	--ui-active: #{pal.$cd-ui-active};
+	--ui-active-warm: #{pal.$cd-ui-active-warm};
+	/* 语义状态色：深色下提亮一档，保持与亮色同等的可读性 */
+	--star: #{pal.$cd-star};
+	--success: #{pal.$cd-success};
+	--info: #{pal.$cd-info};
+	color-scheme: dark;
+}
+
+/* 选项行配色再加一重：部分平台忽略 color-scheme 时至少不白底 */
+html[data-theme="dark"] select option {
+	background-color: var(--sheet);
+	color: var(--ink);
+}
+
+/* 深色主题主按钮改用更深的朱砂底，保证白字对比度 ≥4.5（WCAG AA，U1） */
+html[data-theme="dark"] .rp-btn--primary {
+	background: var(--cinnabar-deep);
+	border-color: var(--cinnabar-deep);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html, body {
+	height: 100%;
+}
+
+body {
+	margin: 0;
+	background-color: var(--paper);
+	background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+	background-size: 22px 22px;
+	color: var(--ink);
+	font-family: var(--font-ui);
+	font-size: var(--fs-lg);
+	line-height: 1.6;
+	/* 数字等宽：动态计数（行数 / 页数 / mm / 进度 done-total）不抖动 */
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+}
+
+::selection {
+	background: rgba(176, 58, 44, .16);
+}
+
+/* 滚动条细化：原生粗滑块在深色界面里突兀。webkit 伪元素全局生效；
+ * Firefox 走 scrollbar-width / scrollbar-color，半透明中灰在两套主题下都克制 */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	background: rgba(128, 124, 116, .5);
+	border: 2px solid transparent;
+	border-radius: 5px;
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: rgba(128, 124, 116, .78);
+	background-clip: padding-box;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: rgba(128, 124, 116, .5) transparent;
+}

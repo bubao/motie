@@ -1,0 +1,103 @@
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+/* 新 UI 层分组（.rp-ui 作用域内生效） */
+.rp-ui-group {
+	padding: t.$space-3;
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-radius: t.$radius;
+
+	& + .rp-ui-group {
+		margin-top: t.$space-2;
+	}
+
+	.rp-ui-group-title {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: t.$space-2;
+		width: 100%;
+		padding: 0;
+		color: var(--ink);
+		background: none;
+		border: 0;
+		cursor: pointer;
+		@include m.focus-ring(-2px);
+
+		.rp-ui-group-text {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			min-width: 0;
+			text-align: left;
+		}
+
+		.rp-ui-group-name {
+			font-size: var(--fs-md);
+			font-weight: 600;
+			line-height: 1.4;
+		}
+
+		.rp-ui-group-sub {
+			font-size: var(--fs-xs);
+			line-height: 1.4;
+			color: var(--ink-faint);
+		}
+
+		.rp-ui-group-caret {
+			flex: none;
+			color: var(--ink-soft);
+			transition: transform .15s ease-out;
+		}
+	}
+
+	&.is-collapsed .rp-ui-group-caret {
+		transform: rotate(-90deg);
+	}
+
+	.rp-ui-group-body {
+		margin-top: t.$space-3;
+	}
+}
+
+/* flat variant：静态小标题（卡片内部子分区 / 设置框）。规格 = 原 styles/main.scss
+ * 的静态分组（已迁入唯一真源，勿回添）；无边框无底色、左朱砂竖条。 */
+.rp-ui-group--flat {
+	padding: 0;
+	background: none;
+	border: 0;
+	border-radius: 0;
+
+	& + .rp-ui-group {
+		margin-top: 0;
+	}
+
+	margin-bottom: t.$space-4;
+
+	> .rp-ui-group-title {
+		display: block;
+		width: auto;
+		margin: 0 0 t.$space-2;
+		padding: 0 0 0 t.$space-2_5;
+		color: var(--ink-soft);
+		cursor: default;
+		position: relative;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		letter-spacing: .04em;
+
+		/* 分组标题左侧朱砂小竖条：与导航左色条区分（此处为扫读装饰） */
+		&::before {
+			content: '';
+			position: absolute;
+			left: 0;
+			top: 50%;
+			transform: translateY(-50%);
+			width: 3px;
+			height: 11px;
+			border-radius: 2px;
+			background: var(--cinnabar);
+		}
+	}
+}

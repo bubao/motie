@@ -1,0 +1,74 @@
+/* 进阶模板与参数（M3 T3.2）：折叠低频区，样式从简。 */
+@use '../../styles/tokens' as t;
+
+.rp-ui-adv {
+	.rp-ui-adv-label {
+		display: block;
+		font-size: var(--fs-sm);
+		color: var(--ink-soft);
+		margin-bottom: t.$space-1;
+	}
+
+	.rp-ui-adv-tpls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: t.$space-1;
+	}
+
+	.rp-ui-adv-tpl {
+		padding: 4px t.$space-2_5;
+		font-size: var(--fs-sm);
+		background: var(--ui-subtle);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		color: var(--ink);
+		cursor: pointer;
+
+		&:hover { border-color: var(--ink-faint); }
+
+		&.is-active {
+			background: var(--ui-active-warm);
+			border-color: var(--cinnabar);
+			color: var(--cinnabar-deep);
+		}
+	}
+
+	.rp-ui-adv-note,
+	.rp-ui-adv-hint {
+		font-size: var(--fs-xs);
+		line-height: 1.5;
+		color: var(--ink-soft);
+	}
+
+	.rp-ui-adv-note { margin-top: t.$space-1; }
+
+	.rp-ui-adv-fields {
+		display: flex;
+		flex-direction: column;
+		gap: t.$space-2;
+		margin-top: t.$space-2;
+	}
+
+	.rp-ui-adv-slider .rp-ui-adv-hint { margin-top: 2px; }
+
+	.rp-ui-adv-select {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+
+		label {
+			font-size: var(--fs-sm);
+			color: var(--ink-soft);
+		}
+
+		select {
+			height: 28px;
+			padding: 0 t.$space-1_5;
+			font-size: var(--fs-sm);
+			color: var(--ink);
+			background: var(--ui-subtle);
+			border: 1px solid var(--line);
+			border-radius: var(--radius);
+		}
+	}
+}

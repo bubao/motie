@@ -240,18 +240,34 @@ function scan(send, label) {
 }
 
 function pickPage(send, key) {
-	return evaluate(send, '(function(){var bs=document.querySelectorAll(".rp-rail-item");'
-		+ 'for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-page")===' + JSON.stringify(key) + '){bs[i].click();return true}}'
-		+ 'var m=document.querySelector(".rp-rail-more");if(' + JSON.stringify(key) + '==="more"&&m){m.click();return true}return false})()');
+	return evaluate(send, '(function(){var bs=document.querySelectorAll(".rp-ui-rail-item");'
+		+ 'for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-page")==='+JSON.stringify(key)+'){bs[i].click();return true}}return false})()');
 }
 
-var PAGES = ['content', 'docs', 'layout', 'grid', 'text', 'output', 'more'];
+/* 「更多」页已收编进顶栏设置菜单 → SettingsDialog（M5）：
+ * 先开菜单点「设置…」，再确认对话框已挂载。 */
+function pickMore(send) {
+	return evaluate(send, '(function(){var b=document.querySelector("button[aria-haspopup=\\"menu\\"]");'
+		+ 'if(b){b.click();return true}return false})()')
+		.then(function () { return sleep(300); })
+		.then(function () {
+			return evaluate(send, '(function(){var it=document.querySelectorAll("[role=menuitem]");'
+				+ 'for(var i=0;i<it.length;i++){if(it[i].textContent.indexOf("设置")!==-1){it[i].click();return true}}return false})()');
+		})
+		.then(function () { return sleep(400); })
+		.then(function () {
+			return evaluate(send, '(function(){return !!document.querySelector(".rp-ui-settings")})()');
+		});
+}
+
+var PAGES = ['content', 'style', 'output', 'library'];
+var MORE_PAGES = ['settings-dialog'];
 
 function themeScenario(name, themeName) {
 	return function (origin) {
 		return openPage(origin).then(function (h) {
-			return evaluate(h.send, '(function(){var bs=document.querySelectorAll(".rp-theme button");'
-				+ 'for(var i=0;i<bs.length;i++){if(bs[i].textContent===' + JSON.stringify(themeName) + '){bs[i].click();return true}}return false})()')
+			return evaluate(h.send, '(function(){var bs=document.querySelectorAll("button");'
+				+ 'for(var i=0;i<bs.length;i++){if(bs[i].textContent==='+JSON.stringify(themeName)+'){bs[i].click();return true}}return false})()')
 				.then(function () { return sleep(600); })
 				.then(function () { return scan(h.send, name + '·初始'); })
 				.then(function () {
@@ -260,9 +276,19 @@ function themeScenario(name, themeName) {
 							return pickPage(h.send, key).then(function (c) {
 								if (!c.value) throw new Error('未找到页面 ' + key);
 								return sleep(500);
-							}).then(function () { return scan(h.send, name + '·' + key); });
-						});
-					}, Promise.resolve());
+						}).then(function () { return scan(h.send, name + '·' + key); });
+					});
+				}, Promise.resolve());
+				})
+				.then(function () {
+					return MORE_PAGES.reduce(function (chain, key) {
+						return chain.then(function () {
+							return pickMore(h.send).then(function (c) {
+								if (!c.value) throw new Error('未找到页面 ' + key);
+								return sleep(500);
+						}).then(function () { return scan(h.send, name + '·' + key); });
+					});
+				}, Promise.resolve());
 				})
 				.then(function () { h.close(); })
 				.catch(function (e) { h.close(); throw e; });
@@ -277,7 +303,7 @@ function overlayScenario(origin) {
 			.then(function () { return step(function () {
 				return evaluate(h.send, '(function(){var b=document.querySelector(".rp-sample-main");if(b){b.click();return true}return false})()');
 			}); })
-			.then(function () { return step(function () { return pickPage(h.send, 'layout'); }); })
+			.then(function () { return step(function () { return pickPage(h.send, 'style'); }); })
 			.then(function () { return step(function () { return clickByText(h.send, '导入…'); }); })
 			.then(function () { return scan(h.send, '浮层·预设导入'); })
 			.then(function () { return step(function () { return pressEsc(h.send); }); })
@@ -290,6 +316,81 @@ function overlayScenario(origin) {
 					+ 'l.dispatchEvent(new MouseEvent("click",{bubbles:true}));l.dispatchEvent(new MouseEvent("click",{bubbles:true}));return true})()');
 			}); })
 			.then(function () { return scan(h.send, '浮层·单字放大'); })
+			.then(function () { h.close(); })
+			.catch(function (e) { h.close(); throw e; });
+	});
+}
+
+/* 打印媒体可见性（CDP setEmulatedMedia）：外壳 / 跳转链接在打印态必须隐藏，字帖纸张可见，
+ * 且**在深色主题下纸张仍输出亮色底**（css/_print.scss 的 !important 变量覆盖——产品契约：
+ * 深色模式做字帖，打印 / PDF 必须还是白纸黑字）。
+ * 防的是「重设计丢失 no-print 契约」类回归（实测曾把 UI 打进 PDF 并把纸张推过 A4 可打印区、溢出第二页）。 */
+function printMediaScenario(origin) {
+	return openPage(origin).then(function (h) {
+		var clicked = false;
+		return evaluate(h.send, '(function(){var bs=document.querySelectorAll("button");'
+			+ 'for(var i=0;i<bs.length;i++){if(bs[i].textContent==="深色"){bs[i].click();return true}}return false})()')
+			.then(function (c) { clicked = !!(c.value); })
+			.then(function () { return sleep(400); })
+			.then(function () { return h.send('Emulation.setEmulatedMedia', { media: 'print' }); })
+			.then(function () { return sleep(300); })
+			.then(function () {
+				return evaluate(h.send, '(function(){var vis=function(s){var e=document.querySelector(s);'
+					+ 'if(!e)return "missing";var c=getComputedStyle(e);return c.display!=="none"&&c.visibility!=="hidden";};'
+					+ 'var sheet=document.querySelector(".rp-page-sheet");'
+					+ 'return {theme:document.documentElement.getAttribute("data-theme"),'
+					+ 'shell:vis(".rp-shell"),skip:vis(".rp-skip-link"),'
+					+ 'paper:vis("#printContent"),pages:document.querySelectorAll(".rp-page").length,'
+					+ 'sheetBg:sheet?getComputedStyle(sheet).backgroundColor:"missing"};})()');
+			})
+			.then(function (r) {
+				if (r.error) throw new Error(r.error);
+				if (!clicked) throw new Error('未找到「深色」按钮');
+				var v = r.value;
+				// 父级 display:none 不会改变子的 computed display，故断言外壳自身（而非 rail/panel 子孙）。
+				check('打印态·外壳（shell）隐藏', v.shell === false, JSON.stringify(v));
+				check('打印态·跳转链接隐藏（fixed 元素不进打印流）', v.skip === false, 'skip=' + v.skip);
+				check('打印态·字帖纸张可见', v.paper === true && v.pages >= 1, JSON.stringify(v));
+				/* 深色下打印仍亮色纸：--sheet 打印覆盖为 #FFFEF8（255,254,248）；留少量数值容差。 */
+				var m = /rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/.exec(String(v.sheetBg));
+				var light = !!m && +m[1] >= 250 && +m[2] >= 250 && +m[3] >= 240;
+				check('打印态·深色主题下纸张仍为亮色底（#FFFEF8）',
+					v.theme === 'dark' && light, JSON.stringify({ theme: v.theme, bg: v.sheetBg }));
+				h.close();
+			})
+			.catch(function (e) { h.close(); throw e; });
+	});
+}
+
+/* 跟随系统（Theme='system' 为默认值）：CDP 模拟 prefers-color-scheme，验证 data-theme 解析
+ * 与系统切换时的实时跟随（matchMedia change 监听）。此前测试只覆盖手动浅色 / 深色两态。 */
+function systemThemeScenario(origin) {
+	return openPage(origin).then(function (h) {
+		function setScheme(scheme) {
+			return h.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+		}
+		var clicked = false;
+		return evaluate(h.send, '(function(){var bs=document.querySelectorAll("button");'
+			+ 'for(var i=0;i<bs.length;i++){if(bs[i].textContent==="跟随系统"){bs[i].click();return true}}return false})()')
+			.then(function (c) { clicked = !!(c.value); })
+			.then(function () { return sleep(400); })
+			.then(function () { return setScheme('dark'); })
+			.then(function () { return sleep(300); })
+			.then(function () {
+				return evaluate(h.send, 'document.documentElement.getAttribute("data-theme")');
+			})
+			.then(function (r) {
+				if (!clicked) throw new Error('未找到「跟随系统」按钮');
+				check('跟随系统·系统深色时 data-theme=dark', r.value === 'dark', String(r.value));
+			})
+			.then(function () { return setScheme('light'); })
+			.then(function () { return sleep(300); })
+			.then(function () {
+				return evaluate(h.send, 'document.documentElement.getAttribute("data-theme")');
+			})
+			.then(function (r) {
+				check('跟随系统·切回浅色实时生效（matchMedia change 监听）', r.value === 'light', String(r.value));
+			})
 			.then(function () { h.close(); })
 			.catch(function (e) { h.close(); throw e; });
 	});
@@ -312,6 +413,8 @@ if (!chrome) {
 		themeScenario('浅色', '浅色')(origin)
 			.then(function () { return themeScenario('深色', '深色')(origin); })
 			.then(function () { return overlayScenario(origin); })
+			.then(function () { return printMediaScenario(origin); })
+			.then(function () { return systemThemeScenario(origin); })
 			.then(function () {
 				server.close(function () {
 					finish();

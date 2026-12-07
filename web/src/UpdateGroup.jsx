@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
 import useBackendOnline from './useBackendOnline.js';
 import { sharedClient } from './ipc/client.ts';
+import { Button } from './ui/Button.jsx';
 
 /* 检查更新（仅桌面端）：查 GitHub Releases latest → 应用内下载并安装 → 重启生效。
  * 发布包按当前平台匹配（Go matchUpdateAssets）；无 binaryUrl（非标准分发位置）
@@ -72,7 +73,7 @@ export function UpdateGroup() {
 	/* 检查更新依赖 Go 内核（update 服务）：本地模式展示占位说明，避免「更多」页信息断链 */
 	if (!online) {
 		return (
-			<Group title="更新">
+			<Group title="更新" variant="flat">
 				<p className="rp-hint-note">检查更新需在桌面端运行（连接 Go 内核后可用）。</p>
 			</Group>
 		);
@@ -81,27 +82,27 @@ export function UpdateGroup() {
 	const canInstall = !!(info && info.newer && info.assets && info.assets.binaryUrl);
 
 	return (
-		<Group title="更新">
+		<Group title="更新" variant="flat">
 			<div className="rp-field">
 				<label>版本</label>
 				<div className="rp-actions">
-					<button type="button" className="rp-btn" disabled={busy || installing} onClick={onCheck}>
+					<Button disabled={busy || installing} onClick={onCheck}>
 						{busy ? <><span className="rp-spinner" aria-hidden="true" />正在检查…</> : '检查更新'}
-					</button>
+					</Button>
 					{canInstall ? (
-						<button type="button" className="rp-btn rp-btn-primary" disabled={installing || !!pendingRestart} onClick={onInstall}>
+						<Button disabled={installing || !!pendingRestart} onClick={onInstall} variant="primary">
 							{installing ? <><span className="rp-spinner" aria-hidden="true" />正在下载…</> : '下载并安装'}
-						</button>
+						</Button>
 					) : null}
 					{pendingRestart ? (
-						<button type="button" className="rp-btn rp-btn-primary" onClick={onRestart}>
+						<Button onClick={onRestart} variant="primary">
 							立即重启{autoRestart && countdown > 0 ? '（' + countdown + 's）' : ''}
-						</button>
+						</Button>
 					) : null}
 					{pendingRestart && autoRestart ? (
-						<button type="button" className="rp-btn" onClick={function () { setAutoRestart(false); setCountdown(0); }}>
+						<Button onClick={function () { setAutoRestart(false); setCountdown(0); }}>
 							取消重启
-						</button>
+						</Button>
 					) : null}
 				</div>
 			</div>

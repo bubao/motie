@@ -45,7 +45,7 @@ export const clampZoom = (v) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v));
 /* 手动缩放步进到「百分位对齐」的下一档（组件据此切换 manual 模式） */
 export const nextZoom = (scale, delta) => clampZoom(Math.round((scale + delta) * 100) / 100);
 
-/* 每页之间的屏幕间距（px）：须与 styles.css .rp-page{margin-bottom} 保持一致 */
+/* 每页之间的屏幕间距（px）：须与 web/src/styles/main.scss .rp-page{margin-bottom} 保持一致 */
 export const PAGE_GAP_PX = 20;
 
 /* 当前视口内的页：.rp-page 非末页带 PAGE_GAP_PX 页间距，分页几何必须计入
@@ -95,7 +95,7 @@ export function findCellByKey(layout, key) {
 						var eindex = n;
 						n++;
 						var ekey = p + '-' + r + '-' + wi + '-' + ci;
-						if (ekey === key) return { key: key, index: eindex, char: eword.chars[ci], role: eword.role };
+						if (ekey === key) return { key: key, index: eindex, char: eword.chars[ci], role: eword.role, kind: 'text' };
 					}
 				}
 				continue;
@@ -106,7 +106,7 @@ export function findCellByKey(layout, key) {
 				if (cell.role !== 'blank') n++;
 				if (p + '-' + r + '-' + c === key) {
 					/* 单元重复：渲染副本与源内容一对多，用 src 回溯源字序号 */
-					return { key: key, index: cell.src != null ? cell.src : index, char: cell.char, role: cell.role };
+					return { key: key, index: cell.src != null ? cell.src : index, char: cell.char, role: cell.role, kind: cell.kind || 'text' };
 				}
 			}
 		}
@@ -138,8 +138,10 @@ export function nextEditableKey(layout, fromKey) {
 			}
 			for (var c = 0; c < line.cells.length; c++) {
 				var key = p + '-' + r + '-' + c;
-				var role = line.cells[c].role;
-				if (role !== 'blank') {
+				var cell = line.cells[c];
+				var role = cell.role;
+				/* 剪影格（控笔 / 笔画）不可编辑，不参与「下一个可编辑格」 */
+				if (role !== 'blank' && cell.kind !== 'control' && cell.kind !== 'stroke') {
 					if (firstEditable === null) firstEditable = key;
 					if (seen) return key;
 				}

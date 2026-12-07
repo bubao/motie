@@ -25,7 +25,7 @@ import samples from '../generated/samples.json';
 import meta from '../generated/meta.json';
 /* 契约对齐（U6）：本地模式与 Go 内核返回同一形状——config 只回偏好白名单，
  * 与 internal/api/handlers_config.go 的 domain.Config 一致。 */
-import { pickPrefs } from '../core/config.js';
+import { pickPrefs, STORAGE_KEY } from '../core/config.js';
 /* 本地快照键与数据备份（E3）共用同一真源，避免两处字面量漂移。 */
 import { MOCK_STATE_KEY } from '../core/backup.js';
 
@@ -140,7 +140,9 @@ export class HTTPTransport implements Transport {
 
 /* ---------------- 浏览器 mock（UI 不落地阶段使用） ---------------- */
 
-const MOCK_STORAGE_KEY = 'zitie.config'; // 与现有 localStorage 主链一致
+/* 配置主键：与 store.saveConfig / loadConfig 同一真源（core/config.js），
+ * 本文件只读它做旧版迁移，不再反向写入。 */
+const MOCK_STORAGE_KEY = STORAGE_KEY;
 /* 本地模式统一状态（U6-e）：config / files / recent / library / presets 一次写入。
  * 目的：浏览器直开产物时字帖库与预设「刷新不丢」，与 IndexedDB 字体库共同组成浏览器侧后端；
  * 仅换设备 / 清浏览器数据才丢失（顶栏「本地模式」徽标已明示）。 */
@@ -496,7 +498,8 @@ export class MockTransport implements Transport {
 	}
 
 	/* 把可持久部分一次性写入 localStorage（字体走 IndexedDB，不入此快照）。
-	 * 同时回写旧的 zitie.config 键，保持既有读取方兼容。 */
+	 * 注意：只写快照键，**不回写配置主键**——zitie.config 由 store.saveConfig 实时全量维护，
+	 * 此处回写会用内存态旧配置覆盖用户刚编辑的内容（曾导致切字帖库后编辑丢失）。 */
 	private persist(): void {
 		try {
 			const snapshot: MockState = {
@@ -508,7 +511,6 @@ export class MockTransport implements Transport {
 				presets: Object.fromEntries(this.presets)
 			};
 			window.localStorage.setItem(MOCK_STATE_KEY, JSON.stringify(snapshot));
-			window.localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(this.config));
 		} catch {
 			/* 隐私模式 / 存储满：退回内存态 */
 		}

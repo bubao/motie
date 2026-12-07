@@ -24,16 +24,16 @@ const layout = layoutOf([
 		title: '第一页', srcFrom: 0, srcTo: 2,
 		lines: [
 			hanLine([
-				{ role: 'model', char: '天' },
-				{ role: 'blank' },
-				{ role: 'trace', char: '地', src: 9 }
+				{ role: 'model', char: '天', kind: 'han' },
+				{ role: 'blank', kind: 'blank' },
+				{ role: 'trace', char: '地', src: 9, kind: 'han' }
 			]),
 			engLine([{ role: 'model', chars: ['H', 'i'], offset: 0 }])
 		]
 	},
 	{
 		title: '', srcFrom: 3, srcTo: 4,
-		lines: [hanLine([{ role: 'model', char: '一' }, { role: 'model', char: '二' }])]
+		lines: [hanLine([{ role: 'model', char: '一', kind: 'han' }, { role: 'model', char: '二', kind: 'han' }])]
 	}
 ]);
 
@@ -68,7 +68,7 @@ describe('core/sheet-geometry：杂项纯函数', function () {
 });
 
 describe('core/sheet-geometry：缩放', function () {
-	it('常量与 styles.css / ZoomBar 契约一致', function () {
+	it('常量与 ui/ZoomBar 契约一致', function () {
 		expect(ZOOM_MIN).toBe(0.3);
 		expect(ZOOM_MAX).toBe(2.5);
 		expect(ZOOM_STEP).toBe(0.1);
@@ -100,7 +100,7 @@ describe('core/sheet-geometry：可见页判定', function () {
 		expect(computeVisiblePages({ pageCount: 3, pageH: 0, view: 150, top: 0 })).toEqual({ 0: true });
 	});
 
-	it('PAGE_GAP_PX 与 styles.css 的 .rp-page 间距一致', function () {
+	it('PAGE_GAP_PX 与 web/src/styles 的 .rp-page 间距一致', function () {
 		expect(PAGE_GAP_PX).toBe(20);
 	});
 });
@@ -111,15 +111,15 @@ describe('core/sheet-geometry：格位查找与导航', function () {
 	});
 
 	it('findCellByKey 编号与 ContentModel.replaceHanAt 口径一致', function () {
-		expect(findCellByKey(layout, '0-0-0')).toEqual({ key: '0-0-0', index: 0, char: '天', role: 'model' });
+		expect(findCellByKey(layout, '0-0-0')).toEqual({ key: '0-0-0', index: 0, char: '天', role: 'model', kind: 'han' });
 		/* 空临格不计入全局序号 */
-		expect(findCellByKey(layout, '0-0-1')).toEqual({ key: '0-0-1', index: 1, char: undefined, role: 'blank' });
+		expect(findCellByKey(layout, '0-0-1')).toEqual({ key: '0-0-1', index: 1, char: undefined, role: 'blank', kind: 'blank' });
 		/* 单元重复：src 回溯源字序号 */
-		expect(findCellByKey(layout, '0-0-2')).toEqual({ key: '0-0-2', index: 9, char: '地', role: 'trace' });
+		expect(findCellByKey(layout, '0-0-2')).toEqual({ key: '0-0-2', index: 9, char: '地', role: 'trace', kind: 'han' });
 		/* english：逐字母编号 */
-		expect(findCellByKey(layout, '0-1-0-0')).toEqual({ key: '0-1-0-0', index: 2, char: 'H', role: 'model' });
-		expect(findCellByKey(layout, '0-1-0-1')).toEqual({ key: '0-1-0-1', index: 3, char: 'i', role: 'model' });
-		expect(findCellByKey(layout, '1-0-0')).toEqual({ key: '1-0-0', index: 4, char: '一', role: 'model' });
+		expect(findCellByKey(layout, '0-1-0-0')).toEqual({ key: '0-1-0-0', index: 2, char: 'H', role: 'model', kind: 'text' });
+		expect(findCellByKey(layout, '0-1-0-1')).toEqual({ key: '0-1-0-1', index: 3, char: 'i', role: 'model', kind: 'text' });
+		expect(findCellByKey(layout, '1-0-0')).toEqual({ key: '1-0-0', index: 4, char: '一', role: 'model', kind: 'han' });
 		expect(findCellByKey(layout, '9-9-9')).toBeNull();
 	});
 
@@ -129,6 +129,22 @@ describe('core/sheet-geometry：格位查找与导航', function () {
 		expect(nextEditableKey(layout, '0-0-2')).toBe('0-1-0-0');
 		expect(nextEditableKey(layout, '0-1-0-1')).toBe('1-0-0');
 		expect(nextEditableKey(layout, '1-0-1')).toBeNull(); /* 最后一格 */
+	});
+
+	it('nextEditableKey 跳过控笔 / 笔画剪影格（P2）', function () {
+		var shadow = layoutOf([{
+			title: '', srcFrom: 0, srcTo: 2,
+			lines: [hanLine([
+				{ role: 'model', char: '天', kind: 'han' },
+				{ role: 'model', char: '一', kind: 'stroke' },
+				{ role: 'model', char: '竖', kind: 'control' },
+				{ role: 'model', char: '地', kind: 'han' }
+			])]
+		}]);
+		expect(nextEditableKey(shadow, '0-0-0')).toBe('0-0-3');
+		expect(nextEditableKey(shadow, '不存在的键')).toBe('0-0-0');
+		/* 末尾可编辑格再往后无目标 */
+		expect(nextEditableKey(shadow, '0-0-3')).toBeNull();
 	});
 
 	it('来源格不存在时跳到首个可编辑格', function () {

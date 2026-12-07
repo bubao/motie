@@ -168,6 +168,8 @@ const drawPage = (canvas, page, layout, gridImg, paperImg, cfg, pageIndex, pageC
 		const linePy = getLinePinyins(line.cells);
 		line.cells.forEach((item, c) => {
 			const { char, role } = item;
+			/* 格类型按 cell.kind（混排）；缺失时回退 Mode 级判定 */
+			const k = item.kind || (isControl ? 'control' : isStroke ? 'stroke' : (char === '' ? 'blank' : 'text'));
 			const x = startX + c * gridDevice * pitchFactor;
 
 			/* 字格：空临格与有字格同一套字格样式（仅无字）；拼音格上区四线三格占位 */
@@ -176,11 +178,11 @@ const drawPage = (canvas, page, layout, gridImg, paperImg, cfg, pageIndex, pageC
 			/* 汉字（与 CSS 的 line-height / font-size 对齐；拼音格居下区 1.0×格）；空临格不画字。
 			 * 控笔（C1）：改画图案（范字深色实线 / 描红浅色虚线），与屏幕 / 打印同源。 */
 			if (role !== 'blank') {
-			if (isControl) {
+			if (k === 'control') {
 				/* 逐行序列：每格按 cell.char（图案 key）取图，未知 key 跳过 */
 				const ci = controlImgs && controlImgs[char];
 				if (ci) ctx.drawImage(role === 'trace' ? ci.trace : ci.model, x, y, gridDevice, gridDevice);
-			} else if (isStroke) {
+			} else if (k === 'stroke') {
 					/* 笔画：按角色取色剪影（与屏幕背景 / 打印同源），未知 key 跳过 */
 					const s = strokeImgs && strokeImgs[char];
 					if (s) ctx.drawImage(role === 'trace' ? s.trace : s.model, x, y, gridDevice, gridDevice);
@@ -215,7 +217,7 @@ const drawPage = (canvas, page, layout, gridImg, paperImg, cfg, pageIndex, pageC
 			}
 
 			/* 标点：不占格，字格右下角（T0.8）；空临格也照画；控笔 / 笔画无标点 */
-			if (item.mark && !isControl && !isStroke) {
+			if (item.mark && k !== 'control' && k !== 'stroke') {
 				ctx.font = `${fontWeight} ${Math.round(mmPx(gridMm * 0.3))}px ${charFontStack()}`;
 				ctx.fillStyle = role === 'trace' ? traceColor : modelColor;
 				ctx.fillText(item.mark, x + gridDevice * 0.82 + gridDevice * dx, y + gridDevice * (topPad + 0.82) + gridDevice * dy);

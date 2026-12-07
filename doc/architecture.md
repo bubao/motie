@@ -4,15 +4,15 @@
 
 - **完整版**：React 18 + Redux Toolkit（设置状态单一 store），Vite 构建；`npm run build` 用 `vite-plugin-singlefile` 产出单文件 `dist/index.html`（CSS / JS 全部内联），`file://` 直开可用；`npm run build:react` 保留多文件产物，便于 http 部署。
 - **练字版**：ES5 + 常规 CSS，esbuild 打包为单文件 IIFE，离线可用。
-- **版本号**：构建时从 `package.json` 注入产物——完整版 head 带 `<meta name="zitie-version">`、面板底部显示版本；练字版同 meta。
+- **版本号**：构建时从 `package.json` 注入产物——完整版 head 带 `<meta name="zitie-version">`、顶栏品牌旁显示版本；练字版同 meta。
 
 ## 共享核心
 
 标准版核心全部在 `web/src/core/`（纯逻辑 ESM，无全局命名空间）：`config.js`（配置读写、模板/颜色常量、字体清洗）、`content.js`（内容解析 / 分页 / 模板角色）、`zg-bg.js`（字格 SVG，7 种样式）、`sheet-layout.js`（版式真源：折行 / 分页 / 标题占位）、`font-store.js` / `font.js`（字体仓库与注入）、`assets.js`（HanziWriter / 拼音的 CDN 与本地 vendor 来源管理）、`pinyin.js`（拼音标注）、`stroke-order.js`（笔顺动画与字形数据封装；与 `stroke-library.js` 的笔画剪影图案库区分）、`pdf.js`（A4 PDF 导出）。组件与 hooks 一律通过 `web/src/core/index.js` 显式 `import`。
 
-练字版不引用 `web/src/core/`，而是在 `lite-src/vendor/` 保留四个独立副本（config / content / zg-bg / font），由 `lite-src/main.js` 顶部 import；两版共用内容解析、字格渲染与字体加载实现，练字版固定整页描红，不使用模板 / 拼音 / 颜色相关逻辑。
+练字版不引用 `web/src/core/`，而是在 `lite-src/vendor/` 保留四个独立副本（config / content / zg-bg / font），由 `lite-src/main.js` 顶部 import；两版共用内容解析、字格渲染与字体加载实现，练字版固定逐字描红，不使用模板 / 拼音 / 颜色相关逻辑。
 
-**排版模板**由 `SheetLayout.compute()` 统一计算，屏幕预览（`web/src/Preview.jsx`）、PDF 导出（`web/src/core/pdf.js`）与打印（`css/main.css` 的 `@media print`）三处同源。
+**排版模板**由 `SheetLayout.compute()` 统一计算，屏幕预览（`web/src/Preview.jsx`）、PDF 导出（`web/src/core/pdf.js`）与打印（`css/` 与 `web/src/styles/` 的 `@media print`）三处同源。
 
 ## 模块清单
 
@@ -28,7 +28,13 @@
 - `web/src/core/pdf.js`：逐页光栅化为 JPEG 图像序列 + 纸张元信息（PDF 由桌面内核组装；纯浏览器无内核，导出入口置灰）
 - `web/src/hooks/useSheetLayout.js` / `useZgBackground.js`：版式与字格背景的 React 封装
 
-**UI 组件层**（`web/src/*.jsx`）：页面级组件（`App` / `Panel` / `Preview` / `BigPreview` / `DocsPage`）只做状态编排与布局；设置区各分组（预设 `PresetGroup`、字格 `GridPanel`、版式 `LayoutPanel`、文字 `TextPanel`、内容 `ContentPanel` / `ContentTools`、元信息 `MetaGroup`、备份 / 访问权限 `BackupGroup` / `AccessGroup`、更新 `UpdateGroup`）、字体管理（`FontManager` + 行 / 当前 / 预览 / 系统字体 / 网址 / 本地筛选各件）、字帖库（`DocsPage` + `DocRow` / `DocsToolbar` / `DocsSaveBox` / `DocsEmptyState`）、输出与浮层（`OutputActions` / `ShareQrModal` / `BigPreview`）均已独立成文件；纯 UI 块由父级持有状态、经 props 上抛回调。共享基础件：`Group.jsx`（分组容器）、`OpIcon.jsx`、`FilePickButton.jsx`、`ToastHost.jsx`、`SideRail.jsx`、`ZoomBar.jsx`、`PageTools.jsx`、`PreviewEmpty.jsx`。通用工具：`fileUtils.js`（文件名清洗 / 下载）、`controls.jsx`。
+**外壳**（`web/src/App.jsx`）：`ui/TopBar`（主题分段 / 设置菜单 / 本地模式徽标）、`ui/SideRail`（四区导航；窄屏 ≤720px 变 44px 图标 rail + 覆盖式抽屉，Esc / 遮罩 / 关闭钮收起）、`ui/PanelFrame`（面板容器：标题 / 说明 / 动作槽）、`ui/PreviewHost`（预览工具条槽 + 舞台）；浮层为 `ui/SettingsDialog`（原「更多」五组收编）/ `ui/ShareQrModal` / `ToastHost`。
+
+**四区面板**（`web/src/ui/`，jsx 与 scss co-location，一律 `.rp-ui` 容器前缀）：内容 `ContentPanel`（字帖类型 tabs + `content/SourceSamples` 示例库 + `content/ContentToolbox`）、样式 `StylePanel`（`style/PracticeGallery` 练习方式四卡 + `style/LayoutFields` + `style/TemplateAdvanced` 进阶）、输出 `OutputPanel`（`MetaFields` 元信息 + 输出动作）、字帖库 `LibraryPanel`（搜索 / 重命名 / 收藏 / 空态三态）、首屏 `StartEmptyState`（快速开始）。页面级编排：`Preview`（按需渲染 + 打印几何）、`SheetPage`（单页卡片）、`BigPreview`（单字放大）。
+
+**设置分组**（沿用重构前的分组件，由设置对话框与面板消费）：预设 `PresetGroup`、字格 `GridPanel`、文字 `TextPanel`、页面 `PageGroup`、字体管理（`FontManager` + `FontRow` / `FontCurrent` / `FontPreviewInput` / `FontUrlField` / `LocalFontControls` / `LocalFontList` / `SystemFontSelect` / `ZgColorField`）、导入导出 `SettingsIO`、接入 `AccessGroup`、备份 `BackupGroup`、更新 `UpdateGroup`、资源来源 `ResourceModeGroup`。
+
+**共享基础件**：`ui/` 下 `Button` / `Select` / `Slider` / `Field` / `Group` / `Menu` / `Segmented`（新面板内使用）；顶层 `Group.jsx`（设置区各分组的容器，与前者用途不同）、`OpIcon.jsx`、`FilePickButton.jsx`、`ZoomBar.jsx`、`PageTools.jsx`、`ToastHost.jsx`。通用工具 / 状态：`core/`、`hooks/`（useSheetLayout / useZgBackground / useFocusTrap）、`store.js` + `toastSlice.mjs`、`ipc/`、`generated/`、`fileUtils.js`、`useImageExport.js`、`usePdfExport.js`、`usePrint.js`、`useBackendOnline.js`。
 
 ## 第三方库
 
@@ -48,11 +54,13 @@ zitie/
 │   ├── index.html    # 入口（内联浏览器检测，老设备自动跳练字版）
 │   └── src/
 │       ├── core/     # 纯逻辑 ESM 核心（config / content / sheet-layout / zg-bg / font / assets / pinyin / stroke-order / stroke-library / pdf）
-│       ├── hooks/    # useSheetLayout / useZgBackground
-│       ├── *.jsx      # 页面级 App/Panel/Preview/BigPreview/DocsPage + 30+ 分组与纯 UI 组件（见模块清单）
-│       ├── fileUtils.js / controls.jsx  # 通用工具与基础控件
-│       └── store.js / styles.css
-├── css/main.css      # 字格 / 分页 / 打印样式（两版共用）
+│       ├── hooks/    # useSheetLayout / useZgBackground / useFocusTrap
+│       ├── ipc/ generated/  # IPC 客户端（client.ts）与契约生成物（types.ts / meta.json / samples.json）
+│       ├── *.jsx      # 页面级 Preview/SheetPage/BigPreview + 设置分组等（见模块清单；StartEmptyState 在 ui/）
+│       ├── ui/        # 新 UI 层（jsx 与 scss co-location，.rp-ui 前缀）
+│       ├── fileUtils.js / controls.jsx / useImageExport.js / usePdfExport.js / usePrint.js / useBackendOnline.js
+│       └── store.js / toastSlice.mjs / styles/main.scss（共享基础层）
+├── css/              # 主题变量 / 字格 / 分页 / 打印样式（main + _theme/_sheet/_print，SCSS，两版共用）
 ├── dist/             # 完整版构建产物（单文件；核心离线，拼音 / 笔顺走 CDN；gitignore）
 ├── dist-react/       # 完整版多文件产物（gitignore）
 ├── lite/             # 练字版构建产物（gitignore）

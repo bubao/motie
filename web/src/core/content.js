@@ -7,7 +7,8 @@
  *   - 换行（\r\n / \r / \n）结束当前行；
  *   - 真空行 = 分页（内容首尾的空行忽略，连续空行合并为一处分页）；
  *   - 只含空格的行 = 占位空临格行（每个空格一格，行尾再补满到整行格数）；
- *   - 非汉字字符不渲染（沿用原有行为），但「标点」不占格：附在前字右下角（mark）；
+ *   - 混合排版：汉字 / 数字 / 字母 / 带调字母 / 笔画名 / 控笔图形字符均可混排，逐字判定类型；
+ *     标点不占格：附在前字右下角（mark）；
  *   - 行首标点忽略（无前字可附）；连续标点依次追加到前字（如 ……）；
  *   - 汉字判定与代理对拆分按 Unicode 码点处理。
  */
@@ -44,18 +45,27 @@ const isHan = (char) => {
 		(code >= 0xF900 && code <= 0xFAFF);
 };
 
-/* 字符集模式判定（B0）：不同模式决定哪些字符占格 */
+/* 字符集模式判定（B0）：混排后除 english / control 专用排版外，一律接受
+ * 汉字 / 数字 / 字母 / 带调字母 / 笔画名（逐字判定类型，见 parse 的 kinds）。 */
 const NUMBER_RE = /[0-9]/;
 const ENGLISH_RE = /[a-zA-Z]/;
 const PINYIN_RE = /[a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]/;
 
+/* 通用可渲染集合（混排）：汉字、数字、西文字母（含带调）、已收录笔画名。 */
+const isMixedRenderable = (char) =>
+	isHan(char) || NUMBER_RE.test(char) || ENGLISH_RE.test(char) || PINYIN_RE.test(char) || !!strokeKeyFor(char);
+
 const isRenderable = (char, mode) => {
-	if (mode === 'stroke') return !!strokeKeyFor(char);
-	if (mode === 'number') return NUMBER_RE.test(char);
-	if (mode === 'pinyin') return PINYIN_RE.test(char);
+	/* english：词折行结构要求纯字母（标点另附），数字/汉字会破坏词几何 */
 	if (mode === 'english') return ENGLISH_RE.test(char);
-	return isHan(char);
+	/* control：仅图形字符（alias）成行图案，其余忽略（专用阵列语义） */
+	if (mode === 'control') return !!CONTROL_ALIAS_TO_KEY[char];
+	return isMixedRenderable(char);
 };
+
+/* 单元格类型：han 汉字 / text 数字·字母·带调 / stroke 笔画剪影 / control 控笔图案。
+ * 屏幕（SheetPage）与 PDF 光栅化按 kind 选择绘制分支，不在渲染层读 Mode。 */
+const cellKindOf = (char) => (isHan(char) ? 'han' : 'text');
 
 /* 标点集：CJK 符号标点 + 全角标点 + 常见西文标点。
  * 不占格，附在前字右下角（mark）。 */
@@ -132,32 +142,43 @@ const parse = (text, mode, pairCase) => {
 			}
 			continue;
 		}
-		/* stroke：最长匹配切分笔画 token；空格 = 空临格；标点附前笔（同汉字规则） */
+		/* stroke：最长匹配切分笔画 token（混排下未收录字符按通用字渲染，不再丢弃）；
+		 * 空格 = 空临格；标点附前笔（同汉字规则） */
 		if (m === 'stroke') {
 			const chars = [];
 			const marks = [];
+			const kinds = [];
 			const parts = splitChars(line);
 			for (let j = 0; j < parts.length;) {
 				const part = parts[j];
 				if (isSpace(part)) {
 					chars.push('');
 					marks.push('');
-					j++;
-					continue;
+				kinds.push('blank');
+				j++;
+				continue;
 				}
 				const tok = matchStrokeToken(parts, j);
 				if (tok) {
 					chars.push(tok.key);
 					marks.push('');
-					j += tok.len;
-					continue;
+				kinds.push('stroke');
+				j += tok.len;
+				continue;
+				}
+				if (isRenderable(part, m)) {
+					chars.push(part);
+					marks.push('');
+				kinds.push(cellKindOf(part));
+				j++;
+				continue;
 				}
 				if (isMark(part) && chars.length && chars[chars.length - 1] !== '') {
 					marks[marks.length - 1] += part;
 				}
-				j++; /* 其余字符忽略 */
+				j++;
 			}
-			if (chars.length) blocks.push({ type: 'row', chars, marks });
+			if (chars.length) blocks.push({ type: 'row', chars, marks, kinds });
 			continue;
 		}
 		/* english：按词解析（空格 = 词边界），同时展开 chars / marks 供统计与兼容 */
@@ -166,39 +187,45 @@ const parse = (text, mode, pairCase) => {
 			if (words.length) {
 				const chars = [];
 				const marks = [];
+				const kinds = [];
 				words.forEach((w, wi) => {
 					if (wi > 0) {
 						chars.push('');
 						marks.push('');
+						kinds.push('blank');
 					}
 					w.chars.forEach((ch, ci) => {
 						chars.push(ch);
 						marks.push(w.marks[ci] || '');
+						kinds.push('text');
 					});
 				});
-				blocks.push({ type: 'row', chars, marks, words });
+				blocks.push({ type: 'row', chars, marks, kinds, words });
 			}
 			continue;
 		}
 		const chars = [];
 		const marks = [];
+		const kinds = [];
 		const parts = splitChars(line);
 		for (let j = 0; j < parts.length; j++) {
 			const part = parts[j];
 			if (isRenderable(part, m)) {
 				chars.push(part);
 				marks.push('');
+				kinds.push(cellKindOf(part));
 			} else if (isSpace(part)) {
 				/* 空格占位：空临格（有格无字） */
 				chars.push('');
 				marks.push('');
+				kinds.push('blank');
 			} else if (isMark(part) && chars.length && chars[chars.length - 1] !== '') {
 				/* 标点不占格：追加到前字右下角（前格为占位空格则忽略） */
 				marks[marks.length - 1] += part;
 			}
-			/* 其余字符（字母 / 数字 / 行首标点）忽略 */
+			/* 其余字符（行首标点 / 控件字符等）忽略 */
 		}
-		if (chars.length) blocks.push({ type: 'row', chars, marks });
+		if (chars.length) blocks.push({ type: 'row', chars, marks, kinds });
 	}
 
 	/* 首尾空行忽略、连续空行合并 */
@@ -299,25 +326,28 @@ const applySpacing = (blocks, blankRowEvery, blankColEvery) => {
 		if (colEvery && block.chars && !block.words) {
 			const chars = [];
 			const marks = [];
+			const kinds = [];
 			let count = 0;
 			block.chars.forEach((ch, i) => {
 				chars.push(ch);
 				marks.push(block.marks[i] || '');
+				kinds.push(block.kinds ? block.kinds[i] : (ch === '' ? 'blank' : 'text'));
 				if (ch !== '') {
 					count++;
 					if (count % colEvery === 0) {
 						chars.push('');
 						marks.push('');
+						kinds.push('blank');
 					}
 				}
 			});
-			next = Object.assign({}, block, { chars, marks });
+			next = Object.assign({}, block, { chars, marks, kinds });
 		}
 		out.push(next);
 		rowsSince++;
 		if (rowEvery && rowsSince >= rowEvery) {
 			rowsSince = 0;
-			out.push({ type: 'row', chars: [''], marks: [''] });
+			out.push({ type: 'row', chars: [''], marks: [''], kinds: ['blank'] });
 		}
 	});
 	return out;
@@ -348,7 +378,7 @@ const paginate = (model, cols, rows, rowsFirst, mode, pattern, controlRows, blan
 	const fallbackPat = pattern || DEFAULTS.ControlPattern;
 	const controlRow = (key) => {
 		const row = [];
-		for (let k = 0; k < cols; k++) row.push({ char: key, mark: '' });
+		for (let k = 0; k < cols; k++) row.push({ char: key, mark: '', kind: 'control' });
 		return row;
 	};
 
@@ -357,7 +387,7 @@ const paginate = (model, cols, rows, rowsFirst, mode, pattern, controlRows, blan
 	const fixedControlRows = isControl ? Math.max(0, controlRows | 0) : 0;
 	model.blocks.forEach((block) => {
 		/* 逐字块统一在此解构：单元重复 / 常规逐字分支共用（避免重复块内 TDZ） */
-		const { chars, marks = [] } = block;
+		const { chars, marks = [], kinds = [] } = block;
 		if (block.type === 'page') {
 			lines.push(null);
 			return;
@@ -394,12 +424,12 @@ const paginate = (model, cols, rows, rowsFirst, mode, pattern, controlRows, blan
 	 * src = 源内容序号（重复副本共享同一个），供点击编辑定位回源字；空格不产生空临格。 */
 	if (repeatUnit === 'char' || repeatUnit === 'word') {
 		let srcNo = 0;
-		const pushUnit = (unitChars, unitMarks, unitSrcs) => {
+		const pushUnit = (unitChars, unitMarks, unitSrcs, unitKinds) => {
 			const len = unitChars.length;
 			const line = [];
 			for (let k = 0; k < cols; k++) {
 				const i = k % len;
-				line.push({ char: unitChars[i], mark: unitMarks[i] || '', src: unitSrcs[i] });
+				line.push({ char: unitChars[i], mark: unitMarks[i] || '', src: unitSrcs[i], kind: unitKinds[i] || 'text' });
 			}
 			lines.push(line);
 		};
@@ -407,31 +437,39 @@ const paginate = (model, cols, rows, rowsFirst, mode, pattern, controlRows, blan
 		let cur = null;
 		block.chars.forEach(function (ch, i) {
 			if (ch !== '' && isRenderable(ch, mode)) {
-				if (!cur) { cur = { chars: [], marks: [], srcs: [] }; units.push(cur); }
+				if (!cur) { cur = { chars: [], marks: [], srcs: [], kinds: [] }; units.push(cur); }
 				cur.chars.push(ch);
 				cur.marks.push(marks[i] || '');
 				cur.srcs.push(srcNo++);
+				cur.kinds.push(kinds[i] || 'text');
 				return;
 			}
 			/* word：空白 / 非可渲染字符断开词；char：不在此处拆，后面逐个拆行 */
 			if (repeatUnit === 'word' && cur) cur = null;
 		});
 		units.forEach(function (u) {
-			if (repeatUnit === 'char') u.chars.forEach(function (ch, i) { pushUnit([ch], [u.marks[i]], [u.srcs[i]]); });
-			else pushUnit(u.chars, u.marks, u.srcs);
+			if (repeatUnit === 'char') u.chars.forEach(function (ch, i) { pushUnit([ch], [u.marks[i]], [u.srcs[i]], [u.kinds[i]]); });
+			else pushUnit(u.chars, u.marks, u.srcs, u.kinds);
 		});
 		return;
 	}
 		for (let i = 0; i < chars.length; i += cols) {
 			const slice = chars.slice(i, i + cols);
 			const sliceMarks = marks.slice(i, i + cols);
+			const sliceKinds = kinds.slice(i, i + cols);
 			/* 行尾补满空临格到整行格数（auto_fill），让每行格子数一致、左右不留参差 */
 			while (slice.length < cols) {
 				slice.push('');
 				sliceMarks.push('');
+				sliceKinds.push('blank');
 			}
-			lines.push(slice.map((char, k) => ({ char, mark: sliceMarks[k] || '', src: isRenderable(char, mode) ? srcNo++ : undefined })));
-		}
+			lines.push(slice.map((char, k) => ({
+				char,
+				mark: sliceMarks[k] || '',
+				src: isRenderable(char, mode) ? srcNo++ : undefined,
+				kind: sliceKinds[k] || 'text'
+			})));
+	}
 	});
 
 	/* control：显式行数优先；否则内容为空（无有效行）时生成满页，保证「选控笔练习即有图案」 */
@@ -627,7 +665,7 @@ const ROLE_NAMES = { model: true, trace: true, blank: true };
 /**
  * 参数化模板：以对象描述行内角色，便于扩展「一字三描红」之外的节奏。
  * - { model: n }：前 n 格范字，其余描红（等价 trace3）
- * - { trace: true } / { blank: true } / { lead: true }：整页描红 / 空临格 / 首字范字
+ * - { trace: true } / { blank: true } / { lead: true }：逐字描红 / 纯临写 / 首字范字
  * - { repeat: ['model','trace','trace'] }：按行循环 pattern
  * - { repeat: [...], decay: 1 }：逐字递减——每行从行尾减少 decay 格（至少保留 1 格）
  * 行角色只认识 model / trace / blank，其余值回退 model。
@@ -692,6 +730,7 @@ export const ContentModel = {
 	mergeAtBoundary,
 	cleanImportedText,
 	isRenderable,
+	isMixedRenderable,
 	isHan,
 	hanStats,
 	charStats,

@@ -1,0 +1,46 @@
+/* 字体管理外观（M3 T3.3）：容器升 rp-ui；内部旧控件类在过渡期继续工作。 */
+@use './styles/tokens' as t;
+
+.rp-ui-font {
+	.rp-ui-font-head {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding-bottom: t.$space-2;
+		margin-bottom: t.$space-2;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.rp-ui-font-title {
+		font-size: var(--fs-md);
+		font-weight: 600;
+		color: var(--ink);
+	}
+
+	.rp-ui-font-sub {
+		font-size: var(--fs-xs);
+		color: var(--ink-soft);
+	}
+
+	/* 当前字体卡：与新 UI 卡片语言一致 */
+	.rp-font-current {
+		display: flex;
+		align-items: baseline;
+		gap: t.$space-2;
+		padding: t.$space-2;
+		background: var(--ui-active-warm);
+		border: 1px solid var(--cinnabar);
+		border-radius: var(--radius);
+	}
+
+	.rp-font-current-name {
+		font-size: var(--fs-md);
+		font-weight: 600;
+		color: var(--ink);
+	}
+
+	.rp-font-current-tag {
+		font-size: var(--fs-xs);
+		color: var(--cinnabar-deep);
+	}
+}

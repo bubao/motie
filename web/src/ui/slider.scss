@@ -1,0 +1,86 @@
+/* 滑杆字段：标签 + 数值气泡一行，range 在下一行。
+ * 直接类选择器（外壳各根节点自身即 .rp-ui，勿加祖先限定——M3 教训）。 */
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+.rp-slider-field {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: baseline;
+	gap: t.$space-2;
+
+	& + .rp-hint-note { margin-top: -4px; }
+}
+
+.rp-slider-label {
+	font-size: var(--fs-md);
+	color: var(--ink);
+	line-height: 1.45;
+	min-width: 0;
+}
+
+.rp-slider-value {
+	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
+	font-size: var(--fs-sm);
+	font-weight: 600;
+	color: var(--ink-soft);
+	white-space: nowrap;
+}
+
+input[type='range'].rp-range {
+	grid-column: 1 / -1;
+	width: 100%;
+	margin-top: -2px;
+}
+
+/* range 本体外观唯一真源（A3 从 styles/main.scss 迁入，勿回添） */
+.rp-range {
+	flex: 1;
+	-webkit-appearance: none;
+	appearance: none;
+	height: 22px;
+	margin: 0;
+	background: transparent;
+	cursor: pointer;
+	@include m.focus-ring;
+}
+
+/* 禁用滑杆（如「每行格数」在重复字模式下）：整体降权 + 禁用光标，避免看起来仍可拖 */
+.rp-range:disabled {
+	opacity: .5;
+	cursor: not-allowed;
+}
+
+/* 轨道 / 滑块自行绘制：原生细轨 + 大圆片在不同内核观感不一，统一到设计令牌 */
+.rp-range::-webkit-slider-runnable-track {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--ink-faint);
+}
+
+.rp-range::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 16px;
+	height: 16px;
+	margin-top: (0 - t.$space-1_5);
+	border: 2px solid var(--sheet);
+	border-radius: 50%;
+	background: var(--cinnabar);
+	box-shadow: 0 1px 3px rgba(20, 18, 14, .28);
+}
+
+.rp-range::-moz-range-track {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--ink-faint);
+}
+
+.rp-range::-moz-range-thumb {
+	width: 12px;
+	height: 12px;
+	border: 2px solid var(--sheet);
+	border-radius: 50%;
+	background: var(--cinnabar);
+	box-shadow: 0 1px 3px rgba(20, 18, 14, .28);
+}

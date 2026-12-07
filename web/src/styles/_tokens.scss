@@ -1,0 +1,38 @@
+/* 界面层编译期 token（M1 基建）。
+ * 运行时 CSS 变量（颜色 / 深色覆盖）在 css/_theme.scss，此处只放编译期常量，不重复定义。
+ * 用法（组件 scss 内）：@use '<相对路径>/styles/tokens' as t; */
+
+/* 间距：4px 基数；1.5/2.5 档保留旧视觉（小控件内边距 / 紧凑分组），勿再新增非档值 */
+$space-1: 4px;
+$space-1_5: 6px;
+$space-2: 8px;
+$space-2_5: 10px;
+$space-3: 12px;
+$space-4: 16px;
+$space-5: 24px;
+
+/* 字号档：与 css/_theme.scss 的 --fs-* 一一对应（SCSS map 形态，供编译期计算/循环） */
+$fs-xs: 11px;
+$fs-sm: 12px;
+$fs-md: 13px;
+$fs-lg: 15px;
+$fs-xl: 16px;
+$fs-2xl: 22px;
+
+/* 层级：本文件是唯一真源；样式中不得裸写 z-index。
+ * 值按浮起次序排列；同值并列时由 DOM 序决定前后。 */
+$z-zoom-under: 15; /* 窄屏：缩放条沉于抽屉遮罩之下 */
+$z-scrim: 20; /* 窄屏抽屉遮罩 */
+$z-shell: 25; /* 外壳容器 */
+$z-zoombar: 25; /* 宽屏右下角缩放条（与 shell 同层） */
+$z-rail: 26; /* 窄屏：浮于遮罩之上的 rail */
+$z-topbar: 27; /* 顶栏 */
+$z-float: 30; /* 面板抽屉 / 大预览层 / 通用模态遮罩 */
+$z-modal: 50; /* 模态框（设置 / 分享二维码 / 预设导入） */
+$z-toast: 60; /* 轻提示；高于模态框，DOM 序决定同值时的前后 */
+$z-overlay: 100; /* 单字放大预览 */
+$z-menu: 120; /* 顶栏菜单 */
+$z-skip: 300; /* 跳转链接：必须浮于一切之上 */
+
+/* 圆角 */
+$radius: 6px;

@@ -1,0 +1,163 @@
+@use '../styles/tokens' as t;
+
+/**
+ * 应用外壳布局（M2 T2.1）：新面板 / 导航在宽屏与窄屏下的几何与层级。
+ * 旧 .rp-body / .rp-shell / .rp-panel-scrim 仍提供骨架与遮罩，这里补齐新类的尺寸、
+ * 折叠语义与 ≤720px 抽屉行为（与旧 rp-panel 抽屉规则等价，M8 删除旧样式后仍自洽）。
+ */
+
+/* 宽屏：面板定宽；折叠态收起面板只留 rail（rail 点击会自动展开）。
+ * 选择器不带 .rp-ui 祖先：外壳各根节点（topbar/rail/panel）自身即 .rp-ui，
+ * 其父级 .rp-body/.rp-shell 无该类，写祖先限定会让整条规则静默失效。 */
+.rp-ui-panel {
+	flex: 0 0 320px;
+	width: 320px;
+}
+
+.rp-shell.is-collapsed .rp-ui-panel {
+	display: none;
+}
+
+/* 关闭钮（仅窄屏渲染）；视觉沿用 toast / 浮层关闭钮家族 */
+.rp-ui-panel-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border: 1px solid var(--line);
+	border-radius: t.$radius;
+	background: var(--sheet);
+	color: var(--ink-soft);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-lg);
+	line-height: 1;
+
+	&:hover {
+		background: var(--ui-active-warm);
+		border-color: var(--cinnabar);
+		color: var(--cinnabar);
+	}
+}
+
+/* 抽屉遮罩（P1-4）：默认隐藏；≤720px 且 .is-open 时全屏暗化预览区。
+ * 层级低于 rail(26)/顶栏(27)/面板(30)，高于缩放条(15)，
+ * 保证抽屉打开时 rail / 顶栏仍可点（原规则在 styles/main.scss，M8 收归外壳）。 */
+.rp-panel-scrim {
+	display: none;
+}
+
+/* ≤720px：rail 变 44px 图标条，面板为覆盖式抽屉（点 rail 打开、scrim/Esc/关闭钮收起） */
+@media (max-width: 720px) {
+	.rp-panel-scrim.is-open {
+		display: block;
+		position: fixed;
+		inset: 0;
+		background: rgba(0, 0, 0, .35);
+		z-index: t.$z-scrim;
+	}
+
+	/* 抽屉打开时缩放条沉到遮罩之下，避免浮在暗化层上；
+	 * 选择器加 .rp-ui 前缀：main.scss 的基础 .rp-zoombar 在产物中晚于此文件，
+	 * 同权重会被它覆盖（实测 z-index 仍为 25），提权后才稳定生效。 */
+	.rp-ui .rp-zoombar {
+		z-index: t.$z-zoom-under;
+	}
+
+	.rp-ui-topbar {
+		position: relative;
+		z-index: t.$z-topbar;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 8px t.$space-2_5;
+		/* 折行后高度交给内容（两行约 79px），否则固定的 56px 会让次行操作溢出到纸张上（D 走查） */
+		height: auto;
+	}
+
+	.rp-shell {
+		position: relative;
+		z-index: t.$z-shell;
+		flex: 0 0 44px;
+	}
+
+	.rp-ui-rail {
+		position: relative;
+		z-index: t.$z-rail;
+		flex: 0 0 44px;
+		width: 44px;
+		padding: 8px 4px;
+		gap: 2px;
+	}
+
+	/* 窄屏隐藏折叠钮；抽屉模式下折叠态不干预显隐 */
+	.rp-ui-rail-fold {
+		display: none;
+	}
+
+	.rp-shell.is-collapsed .rp-ui-panel {
+		display: block;
+	}
+
+	/* 纯图标条：隐藏文字标签，印章 / item 缩到 36px */
+	.rp-ui-rail-name {
+		display: none;
+	}
+
+	.rp-ui-rail-brand {
+		width: 36px;
+		height: 36px;
+	}
+
+	.rp-ui-seal {
+		width: 24px;
+		height: 24px;
+		font-size: var(--fs-md);
+	}
+
+	.rp-ui-rail-item {
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		gap: 0;
+		border-radius: 10px;
+	}
+
+	.rp-ui-rail-item svg {
+		width: 22px;
+		height: 22px;
+	}
+
+	.rp-ui-panel {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 44px;
+		z-index: t.$z-float;
+		width: min(300px, calc(100vw - 44px));
+		background: var(--sheet);
+		border-right: 1px solid var(--line);
+		box-shadow: 12px 0 32px rgba(0, 0, 0, .18);
+		transform: translateX(-110%);
+		visibility: hidden;
+		transition: transform .18s ease, visibility .18s;
+	}
+
+	.rp-ui-panel.is-open {
+		transform: none;
+		visibility: visible;
+	}
+}
+
+/* 视觉隐藏但可被辅助技术读取（面板标签 / 空态输入框等共用） */
+.rp-ui-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}

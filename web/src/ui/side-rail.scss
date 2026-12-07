@@ -1,0 +1,82 @@
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+/* 新 UI 层功能分区导航（.rp-ui 作用域内生效） */
+.rp-ui-rail {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: t.$space-2;
+	flex: 0 0 88px;
+	width: 88px;
+	padding: t.$space-3 t.$space-2;
+	overflow-y: auto;
+	background: var(--sheet);
+	border-right: 1px solid var(--line);
+}
+
+.rp-ui-rail-brand {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+.rp-ui-rail-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.rp-ui-rail-item {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: t.$space-2 0;
+	border: 0;
+	border-radius: t.$radius;
+	background: transparent;
+	color: var(--ink-soft);
+	cursor: pointer;
+	font: inherit;
+
+	@include m.focus-ring;
+
+	&:hover {
+		background: var(--ui-subtle);
+		color: var(--ink);
+	}
+
+	&.is-current {
+		background: var(--ui-active-warm);
+		color: var(--cinnabar);
+	}
+}
+
+.rp-ui-rail-name {
+	font-size: var(--fs-xs);
+}
+
+.rp-ui-rail-fold {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin-top: auto;
+	padding: t.$space-1 0;
+	border: 0;
+	border-radius: t.$radius;
+	background: transparent;
+	color: var(--ink-faint);
+	cursor: pointer;
+
+	@include m.focus-ring;
+
+	&:hover {
+		background: var(--ui-subtle);
+		color: var(--ink);
+	}
+}

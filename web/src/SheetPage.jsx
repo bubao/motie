@@ -74,7 +74,9 @@ export function SheetPage(props) {
 														var key = wordKey + '-' + ci;
 														var isEditing = props.editing && props.editing.key === key;
 														return (
+															/* key 用 wordKey+ci：word.chars 是数组映射，缺 key 会触发 React 列表警告 */
 															<span
+																key={key}
 																className={'hz-line is-' + word.role + ' eng-ch'}
 																data-key={key}
 																data-char={ch}
@@ -119,16 +121,19 @@ export function SheetPage(props) {
 									{line.cells.map(function (cell, c) {
 										var key = pageIndex + '-' + r + '-' + c;
 										var isEditing = props.editing && props.editing.key === key;
+										/* 格类型按 cell.kind（混排下同一行可汉字/数字/笔画/控笔共存）；
+										 * kind 缺失时回退旧的 Mode 级判定，兼容历史构造路径。 */
+										var k = cell.kind || (isControl ? 'control' : isStroke ? 'stroke' : (cell.char === '' ? 'blank' : 'text'));
 										/* 控笔 / 笔画：剪影背景按角色取色（范字深色 / 描红浅色），逐格按 char 取 key，缓存复用 */
-										var controlBg = isControl && cell.role !== 'blank'
+										var controlBg = k === 'control' && cell.role !== 'blank'
 											? getControlBackground(cell.char, cell.role === 'trace' ? props.traceColor : props.modelColor, cell.role)
 											: null;
-										var strokeBg = isStroke && cell.role !== 'blank'
+										var strokeBg = k === 'stroke' && cell.role !== 'blank'
 											? getStrokeBackground(cell.char, cell.role === 'trace' ? props.traceColor : props.modelColor, cell.role)
 											: null;
 										var lineLabel = cell.role === 'blank' ? undefined
-											: (isControl ? '控笔图案 ' + (CONTROL_PATTERN_NAMES[cell.char] || cell.char)
-												: isStroke ? '笔画' + (STROKE_NAMES[cell.char] || '') : '编辑 ' + cell.char + '，双击或按空格放大查看');
+											: (k === 'control' ? '控笔图案 ' + (CONTROL_PATTERN_NAMES[cell.char] || cell.char)
+												: k === 'stroke' ? '笔画' + (STROKE_NAMES[cell.char] || '') : '编辑 ' + cell.char + '，双击或按空格放大查看');
 										return (
 											<span className={'cell' + (isPyGrid ? ' has-pinyin' : '') + (isPyBar ? ' has-pinyin-bar' : '')} key={c}>
 												{showPy && (isPyBar ? (
@@ -141,8 +146,8 @@ export function SheetPage(props) {
 													data-key={key}
 													data-char={cell.char}
 													/* 控笔 / 笔画剪影不可编辑：不作为按钮暴露（role=img），也不进入 Tab 序列 */
-													role={cell.role === 'blank' ? undefined : (isControl || isStroke ? 'img' : 'button')}
-													tabIndex={(cell.role === 'blank' || isControl || isStroke) ? undefined : 0}
+													role={cell.role === 'blank' ? undefined : (k === 'control' || k === 'stroke' ? 'img' : 'button')}
+													tabIndex={(cell.role === 'blank' || k === 'control' || k === 'stroke') ? undefined : 0}
 													aria-label={lineLabel}
 													onKeyDown={function (e) { props.onCellKeyDown(e, key); }}
 													style={{
@@ -164,7 +169,7 @@ export function SheetPage(props) {
 														onKeyDown={props.onDraftKeyDown}
 														onBlur={function () { props.commitEdit(null); }}
 													/>
-												) : (isControl || isStroke) ? null : (
+												) : (k === 'control' || k === 'stroke') ? null : (
 													<>
 														{cell.role !== 'blank' ? cell.char : ''}
 														{cell.mark ? <span className="hz-mark">{cell.mark}</span> : null}

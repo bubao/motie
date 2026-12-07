@@ -1,0 +1,148 @@
+/* 开始视图（M6 T6.1）：空态预览区的快速开始。
+ * 选择器直接类名（外壳各根节点自身即 .rp-ui，勿加祖先限定——M3 教训）。 */
+@use '../styles/tokens' as t;
+
+.rp-ui-start {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-4;
+	width: min(560px, 100%);
+	margin: 0 auto;
+	padding: t.$space-5 t.$space-4;
+}
+
+.rp-ui-start-head {
+	text-align: center;
+}
+
+.rp-ui-start-title {
+	margin: 0;
+	font-size: var(--fs-2xl);
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.rp-ui-start-sub {
+	margin: t.$space-1 0 0;
+	font-size: var(--fs-md);
+	color: var(--ink-soft);
+}
+
+.rp-ui-start-input {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-2;
+
+	textarea {
+		width: 100%;
+		min-height: 64px;
+		padding: t.$space-2;
+		font-size: var(--fs-lg);
+		line-height: 1.6;
+		color: var(--ink);
+		background: var(--sheet);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		resize: vertical;
+
+		&:focus { outline: none; border-color: var(--cinnabar); }
+	}
+
+	button { align-self: flex-end; }
+}
+
+.rp-ui-start-cards {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: t.$space-2;
+}
+
+.rp-ui-start-card,
+.rp-ui-start-card-file.rp-file-btn {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	padding: t.$space-2;
+	text-align: left;
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	cursor: pointer;
+	transition: border-color .15s ease, background .15s ease;
+
+	&:hover { border-color: var(--ink-faint); background: var(--ui-subtle); }
+}
+
+.rp-ui-start-card-title {
+	font-size: var(--fs-md);
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.rp-ui-start-card-desc {
+	font-size: var(--fs-xs);
+	line-height: 1.5;
+	color: var(--ink-soft);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+
+.rp-ui-start-recent {
+	border-top: 1px solid var(--line);
+	padding-top: t.$space-3;
+}
+
+.rp-ui-start-recent-title {
+	margin: 0 0 t.$space-2;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+.rp-ui-start-recent-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rp-ui-start-recent-item {
+	display: flex;
+	align-items: baseline;
+	gap: t.$space-2;
+	width: 100%;
+	padding: t.$space-1_5 t.$space-1;
+	border: 0;
+	border-radius: calc(var(--radius) - 2px);
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover { background: var(--ui-subtle); }
+}
+
+.rp-ui-start-recent-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: var(--fs-md);
+	color: var(--ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rp-ui-start-recent-time {
+	flex-shrink: 0;
+	font-size: var(--fs-xs);
+	color: var(--ink-faint);
+}
+
+/* 窄屏：卡片折成单列 */
+@media (max-width: 720px) {
+	.rp-ui-start { padding: t.$space-3 t.$space-2; }
+	.rp-ui-start-cards { grid-template-columns: 1fr; }
+}

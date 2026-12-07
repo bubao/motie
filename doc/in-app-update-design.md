@@ -1,6 +1,10 @@
 # 应用内更新设计（检查 → 下载 → 校验 → 热替换 → 重启）
 
-状态：设计稿（2026-12-01 起草，待评审实现）
+状态：已实现（2026-12-02 随 `23e530a` 落地检查扩展 / install / restart；
+`internal/api/update*.go` + `restart_spawn_*.go`、`web/src/ipc/client.ts`
+与 `UpdateGroup.jsx` 全链路上线，单测覆盖见 §7。发版前手工端到端
+（httptest 假 Release → install → restart，macOS 覆盖 / 重签 / 去 quarantine
+真机核对）待 v0.0.7 发布时执行，见 §8 第 6 条）
 参考先例：`hpic`（internal/api/version.go、updater.go、restart.go；前端 UpdateModal）、
 `slidev-studio`（internal/version/update.go 的检查/缓存口径）
 

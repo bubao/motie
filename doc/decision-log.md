@@ -185,3 +185,38 @@
   v0.0.5 不一致…」并 exit 1；同版本二次启动仍正常交接（exit 0）；
   `go vet` / `go test ./...` 全绿；已重新 `make app` 并启动 dist-desktop 实例，
   `/api/config` 返回 0.0.5、页面含修复后 CSS。
+
+## 前端重设计的验证口径与打印回归复盘（2026-12-07）
+
+- 口径：交付收尾阶段「人工遗留」项不靠目检了事，统一用可复现的工具链代验，
+  并把能转成断言的尽量固化进常规测试。手段：headless Chrome（`--remote-debugging-port=0`
+  + `DevToolsActivePort` 取动态端口）+ Node 24 全局 WebSocket/fetch 直连 CDP。
+- A4 打印曾发现真回归：M8 前端重写丢失 v0.0.6 的 no-print 契约（`.rp-shell` /
+  `.rp-skip-link`），实测打印 PDF 混入界面文字、外壳高度把纸张推过 A4 可打印区并溢出第二页
+  （`Emulation.setEmulatedMedia({media:'print'})` 测得 .rp-shell flex 高 1571px）。
+  修复 = 两处 className 恢复 no-print；不以模拟为准，最终以真实 `Page.printToPDF` 产物复验
+  （pdfplumber 按页统计：单页、仅「永」+页码、rects 2290）。
+- 首次启动健康：干净 `--user-data-dir`（零 localStorage）采集 exceptionThrown /
+  console.error / log.error，file:// 协议边界已知项白名单（探测失败自动落本地模式、
+  PWA manifest CORS）；已固化进 `test/smoke.test.mjs`（无 Chrome / 旧运行时则 skip，不伪装通过）。
+- 三层防线收口：源码 class 守护（responsive.test.mjs 正则断言 rp-shell/rp-skip-link 带
+  no-print）、首启 console 守护（smoke）、运行时打印媒体可见性（a11y e2e 的
+  setEmulatedMedia 场景，断言 shell computed display=none 且 #printContent 可见）。
+- 顺带清理：两个浏览器 e2e 的临时 profile 目录改为用后即清，不再在 /tmp 累积。
+
+## 内容输入逻辑重设计：混排与 tabs 收敛（2026-12-07）
+
+- 决策：内容框从「先选类型、只能写该类型字符」改为「一个框随便写、逐字识别类型」。
+  cell 增加 `kind`（han / text / stroke / control / blank），贯穿 parse → paginate →
+  sheet-layout → SheetPage / pdf；渲染、点击编辑与笔顺均按 cell.kind 判定，不再被全局
+  Mode 绑死（english / control 因词折行与图案阵列语义保留专用过滤）。
+- 依据：用户明确需求是汉字 / 数字 / 字母自由穿插的自定义字帖；number / pinyin 在 mixed
+  解析下与 hanzi 等价，没有独立成类型的必要。
+- tabs 收敛为 4 个语义入口（混合 / 英文 / 笔画 / 控笔），但 **MODES 枚举保留不删**：
+  normalizeModeStates / MODE_ZG / 备份键遍历依赖它，删除会丢旧备份的类型记忆；number /
+  pinyin 由「快捷形态」预置与备份 / 分享恢复进入。
+- 恢复链路核查：分享 `#s=` 快照（pickModeSnapshot）含 Mode；备份 config 块整体覆盖并
+  同步主键 zitie.config。两者对 number / pinyin 均无损，已补回归锁定
+  （components.test.jsx 往返用例 + backup.test.jsx 合并用例 + file:// 真机验证）。
+- 验收：shared 118 / vitest 311 / lite-parity 717 / npm test 全量绿；CDP 实测混排逐字编辑、
+  控笔 / 笔画剪影格不可编辑、以分享链接启动恢复数字模式全通过。

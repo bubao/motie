@@ -13,7 +13,181 @@
 
 ## [Unreleased]
 
-（暂无待发布变更。）
+### 新增
+
+- 界面整体重设计落地：左侧四区导航（内容 / 样式 / 输出 / 字帖库）替代原 7 页签；
+  窄屏（≤720px）改为 44px 图标 rail + 覆盖式抽屉，遮罩点击 / Esc / 关闭钮均可收起，
+  Esc 关闭后焦点返还触发按钮。
+- 内容面板重写：字帖类型 tabs 文案化，新增示例库（搜索 / 分类 / 收藏）、笔画库、
+  内容工具（清洗排版 / 按字数截取 / 插入空白页，均走应用内撤销）与重复字统计。
+- 样式面板重写：整体风格（练习方式四卡——范字临摹 / 逐字描红 / 节奏描红 / 纯临写，
+  进阶组保留全部模板键，标签直觉化 + 白话说明）、字格 / 文字 / 页面细节四组折叠，
+  展开态跨会话记忆；缩略图与预览同源 `Layout.cellRole`，不引入运行时元数据。
+- 首屏空态改快速开始：大输入框直接成帖 + 三张场景卡（写一段话 / 笔画入门 / 打开 txt）
+  + 最近使用（与字帖库同源，按更新时间取前 5）。
+- 顶栏「设置…」对话框收编原「更多」页五组（导入导出 / 接入 / 数据备份 / 关于 / 检查更新），
+  useFocusTrap 初始聚焦关闭钮。
+- 分享二维码浮层（canvas 绘制 + 焦点圈定 + Esc / 遮罩关闭）。
+
+### 变更
+
+- 信息架构收敛：7 页 → 4 区；「更多」页取消，能力并入顶栏设置。
+- 术语归一：「单元重复」→「重复练习」、「空临格」→「纯临写」、模板 normal「正常」→「范字临摹」、
+  trace「整页描红」→「逐字描红」（`TEMPLATES` 与内容形态预置 `CONTENT_FORMS` 双处归一，
+  lite vendor 副本同步、parity 守护覆盖）；此前进阶组「全部模板」与内容页「快捷形态」
+  仍显示旧名的问题一并消除。收尾复查又补齐两处漏网：`CONTENT_FORMS` 的 repeat 名
+  统一为「重复练习」（原仅 TEMPLATES 改名，「全部模板」/「快捷形态」两处仍两名并存）、
+  lite 入口 meta description 的「整页描红」改为「逐字描红」。
+  文档口径同步：README（功能对照表 / 特性列表 / 主界面截图更新为 M8 后新 UI）、doc/architecture
+  模块清单与目录结构、desktop-architecture / web-features / faq / lite-kindle 中「更多」页与
+  旧术语表述改为现行口径。
+- 输出页重建：元信息组（默认折叠）+ 输出动作区（PDF / 打印 / PNG / 分享链接 / 分享二维码），
+  打印缩放 / 范围 / PNG dpi 参数化；导出 hooks 与内核接口零改动。
+- 字帖库重写（LibraryPanel）：行内重命名 / 删除二次确认 / 收藏星标 / 空态三态，
+  搜索防抖 + 请求竞态守卫；常规链路由 ui-library-panel 单测覆盖。
+- 本地字体管理器新外观（当前字体卡 / 导入 / 网络地址 / 系统字体三类来源结构不变）。
+- 样式体系：SCSS token 层 + `_mixins`，新 UI 全部 `.rp-ui` 容器前缀、jsx 与 scss co-location。
+- 分段控件收编（原语推广 A2）：设置对话框「第三方资源来源」的手搓分段改用
+  `ui/Segmented`（标签关联改 `ariaLabelledBy`），与顶栏主题分段统一；选中态按
+  《UI 设计规范》共识收敛为「暖底 + 朱砂字 + 半粗」（原顶栏白底、设置页暖底两套
+  视觉并存），旧竖分隔线 / hover 底色残留随 `main.scss` 双源移除一并消除。
+- 内容模型支持混合排版：汉字 / 数字 / 字母 / 带调字母 / 笔画名可在同一内容框逐字混排，
+  每格携带 `kind`（han / text / stroke / control / blank）贯穿 parse → paginate →
+  sheet-layout → 屏幕预览 / PDF；english / control 因词折行与图案阵列语义保留专用过滤。
+- 内容页类型页签由 6 项收敛为 4 个语义入口（混合 / 英文 / 笔画 / 控笔）：数字 / 拼音
+  解析已与汉字一致（混排），不再占独立 tab，可由「快捷形态」与备份恢复进入；`MODES`
+  枚举保留以兼容旧备份的类型记忆，仅 UI 白名单 `CONTENT_TABS` 收敛。
+- 屏幕预览的格子交互改为按 `cell.kind` 判定：逐字编辑的草稿过滤改用
+  `isMixedRenderable`（任何可渲染字符可替换文本格），点击 / 双击 / 键盘进入编辑仅
+  对控笔、笔画剪影格禁用（混排中其余格照常）；静态笔顺只收集 `kind === 'han'` 的字，
+  不再受全局 Mode 排除。`findCellByKey` 返回值补 `kind`，`nextEditableKey` 跳过剪影格。
+- 加固 number / pinyin 模式（无独立 tab，由快捷形态 / 备份恢复进入）的端到端回归：
+  分享链接 `#s=` 往返与备份导入合并后模式、内容、推荐字格、类型记忆保持（含草稿策略
+  不变）；真机验证 file:// 以分享链接启动恢复数字模式的完整链路。产物冒烟的
+  file:// 已知边界补充「离线 vendor 构建的本地 ESM CORS 拦截」（浏览器直开降级，
+  非缺陷；桌面壳同源注入不经此路径）。
+
+### 移除
+
+- 删除被替换的旧组件群（Panel / DocsPage / DocRow / DocsToolbar / DocsSaveBox /
+  DocsEmptyState / LayoutPanel / MetaGroup / ModeTabs / OutputActions / ContentTools /
+  旧 ContentPanel / SideRail / ShareQrModal / PreviewEmpty，共 15 个文件），
+  删除前以 import 闭包核对零活件引用。
+- 样式双源收编：`css/main.css` 拆为 SCSS（main + _theme/_sheet/_print）、
+  `web/src/styles.css` 职责移交 `web/src/styles/main.scss`，两文件随重构移除。
+- 重设计后的口径残留清理：守护与源码注释中旧样式文件名（main.css / styles.css）
+  统一到现行真源（`css/**`、`web/src/**`，经 `test/lib/css-sources.mjs` 收集），
+  涉及 font-scale / contrast / sheet-geometry 三处守护与 font.js / App.jsx 等注释，
+  doc/web-features、desktop-architecture 同步；decision-log 作为时间线保留当时文件名。
+- 清理无发射方的 `zitie:go-content` 事件监听（空态引导改走 store dispatch）。
+
+### 修复
+
+- 窄屏抽屉 Esc 关闭后焦点丢失到 body：rail 从未把触发按钮传给外壳，`triggerRef`
+  恒为空使焦点返还未生效；现 `onChange(key, trigger)` 贯通并在单测锁定。
+- 设置 / 分享二维码两个浮层的 `z-index: var(--layer-modal)` 引用了未定义 CSS 变量
+  （整条声明被丢弃，弹层 DOM 在但视觉不可见），改用已定义 token。
+- 字帖库搜索词未清空时另存 / 重命名导致条目不可见：保存的新帖名或改名后的标题不匹配当前
+  搜索词时，列表按过滤刷新后该条目消失（保存成功却看不到）；现 doSave / doRename 成功后
+  清空搜索词再刷新，保证结果立即可见，并补两条回归用例。
+- 字帖库「打开中」的行仍显示 hover 反馈（禁用态不一致），hover 规则排除 `:disabled`。
+- 宽屏面板被内容撑宽、UI 样式静默失效：M1 起 ui 样式误用 `.rp-ui` 祖先前缀而外壳
+  根节点不带该类，统一改直接类选择器并在浏览器探针复核。
+- 浏览器「打印」输出混入界面且字帖溢出成第二页：M8 重写外壳时 `.rp-shell` 与
+  `.rp-skip-link` 丢了 v0.0.6 的 `no-print` 契约，侧栏 / 面板进入打印流并把纸张
+  推过 A4 可打印区（CDP printToPDF 实测 2 页、页码落在第 2 页底）；现恢复排除并补
+  防回归断言，复测为单页纯字帖（仅保留 ShowPageNo 配置的页码）。
+- 本地模式持久化缺统一真源，config 双键双写引发四项实测缺陷：纯编辑后直接导出完整备份
+  提示「没有可导出的本地数据」（快照键未写过）、已有备份只含上次 API 触发时刻的旧配置
+  （产物丢失最新编辑）、导入备份包后设置类字段不生效（只进 mock 快照、配置主键未同步）、
+  编辑内容后切字帖库等触发 mock 接口的操作会用内存态旧配置覆盖配置主键导致刷新丢内容。
+  现统一以 `zitie.config` 为配置唯一真源：备份读取与合并以其为准、合并后同步回写主键，
+  MockTransport.persist 不再反向覆盖；补 4 条 vitest 回归用例，CDP 四场景复测全绿。
+- 「重复练习」模板下列数锁定为描红数 + 1，「每行格数」滑杆却仍可拖动（改了不生效，
+  与已禁用的「格子大小」处理不一致）；现 repeat 态一并禁用并保留原提示文案，补回归断言。
+- 快捷形态高亮非唯一：子集形态会被超集形态同时命中——套用「英文单词」（声明
+  Mode/ZgType/Template/EngPairCase/CharScale）后「英文字母」（只声明 Mode+Template）
+  也显示高亮，与原注释「避免英文三形态同时高亮」相悖；`formActive` 增补「超集遮蔽」
+  判定（存在同样命中且 apply 键集合严格包含本形态的其他形态时不点亮），保证最多一个
+  高亮，补回归用例（套用后仅「英文单词」active）。
+- 英文词行的字母 span 缺列表 key，渲染含英文内容的字帖时控制台刷 React
+  `unique "key"` 警告（CDP 实测捕获）；现补 `key={wordKey-ci}`，并以 vitest 监听
+  console.error 断言渲染 `.eng-word` 时无该警告。
+- 内容框「只能写当前类型字符」导致自定义字帖无法混排：汉字模式下 `1/2/a` 被静默丢弃
+  （输入「天1地2a」预览只剩「天地」）；现按混合可渲染集逐字判定，数字 / 字母 / 带调
+  字母按文本格绘制，number / pinyin / 笔画页签同步放宽（english / control 除外）。
+- 控笔图案点击只改默认图案、不写入内容（「点了也没录入到内容里面」）：现点击在图形序列
+  光标处插入对应图形字符，保持焦点与选区，并补单测断言 textarea 同步。
+- 设置对话框底部设置项被裁切且无滚动提示：加高首屏（常规视口完整呈现全部分组），
+  滚动区常显细滚动条 + `min-height:0` 收缩契约，矮视口仍可靠滚动到达。
+- 控笔 / 笔画按钮被通用 `.rp-tpl button{width:100%}` 拉成通栏（`:hover` 态同分覆盖）：
+  以更高特异性还原 38×34 / 58×46 网格，含 `:hover` 规则。
+
+### 维护
+
+- 回归体系升级：9 项 node 守护（含 responsive / 交互一致性 / lite-parity / api-contract）
+  + vitest 298 例 + 8 项浏览器 e2e（a11y / tab-order / real-backend / sw / lite-serve 等），
+  守护断言对象由构建产物改为源码真源，避免删旧件后守护陪葬。
+- 基础样式层 `web/src/styles/main.scss` 保留（仍服务全站基础类），仅将外壳职责的
+  遮罩 / 缩放条层级收归 `ui/app-shell.scss`，消除双源。
+- 两个浏览器 e2e（探测闭环 / lite 服务模式）的 Chrome `--user-data-dir` 改为用后即清，
+  不再按 PID 在 /tmp 累积 profile 目录（对齐其余 e2e 的自洁做法）。
+- a11y e2e 增补打印媒体场景：`Emulation.setEmulatedMedia({media:'print'})` 下断言外壳
+  （.rp-shell）与跳转链接 computed display=none、字帖纸张可见，并先切深色主题验证
+  纸张仍为亮色底（#FFFEF8——深色模式做字帖、打印 / PDF 必须白纸黑字的交叉契约）；
+  与源码 class 守护（responsive）、首启 console 守护（smoke）共同构成打印契约的守护网。
+- 同文件增补「跟随系统」场景：模拟 prefers-color-scheme 深色 / 浅色，断言默认主题
+  Theme='system' 下 data-theme 解析正确且随系统切换实时更新（此前仅覆盖手动两态）。
+- smoke 首启健康扩展为双轮：`bootHealth()` 对完整版与练字版单文件各起一次干净 profile，
+  练字版额外断言 file:// 直开渲染出字格（Kindle 等价入口；其 `/api/fonts` CORS 降级
+  列入已知白名单）。
+- 架构治理（UI/架构阶段 A）：z 层级重立为 `web/src/styles/_tokens.scss` 单一真源
+  （12 个语义 token 替代原 9 个名实不符项 + `utils/layers.ts` 死引用；样式层 15 处裸
+  z-index 全量 token 化），`responsive.test.mjs` 同步按 token 取值断言层级关系。
+- 架构治理·死件清除：`main.scss` 中 M8 迁移后残留的 50 个 jsx 零消费类
+  （顶栏 / rail / panel / docs / shareqr 等）逐块删除，2456 → 1675 行；判定以
+  「jsx 子串零消费 + 人工复核拼接写法」双证，宽屏 / 窄屏截图复验无视觉回归。
+- 新增守护 `test/ui-primitives.test.mjs` 并入 `npm test`：ui/ 组件无死件、
+  z-index 无裸值、token 定义↔消费双向完备；`ui/Group` 类名前缀化收口双 Group 撞车。
+- 视觉系统收敛（UI/架构阶段 B）：颜色字面值收敛到唯一真源 `css/_palette.scss`
+  （亮 / 暗常量），`_theme.scss` 改为「常量 → CSS 变量」插值绑定，打印与纸面控件的
+  强制亮色复用同一常量；新增反白档 `--on-accent`，组件内 5 处 `#fff` 归一。
+- 间距补档：`_tokens.scss` 增 `$space-1_5: 6px / $space-2_5: 10px`，样式层 50 处
+  6/10px 裸值 token 化；新增守护 `test/style-tokens.test.mjs`（无游离 hex /
+  间距无裸 6/10px / 行高字距无裸 px）并入 `npm test`。
+- 新增 `doc/ui-design-spec.md`《UI 设计规范 v1》：令牌表（颜色 / 字号 / 间距 / 圆角阴影 /
+  层级 z）、组件清单与状态约定、布局骨架尺寸、无障碍基线；文中路径 / 令牌经脚本抽查存在。
+- 体验打磨 pass（阶段 D，CDP 逐屏走查）：① 窄屏抽屉遮罩改为跟随开合状态
+  （基础 `display:none`，仅 `.is-open` 显示），消除未开抽屉也常驻暗化预览区；
+  ② 窄屏顶栏折行后改 `height:auto`，次行操作不再溢出压到纸张；
+  ③ 缩放条降层规则提权为 `.rp-ui .rp-zoombar`，避免被 `main.scss` 基础规则覆盖回
+  高层级、浮在抽屉面板之上。三项均在 `responsive.test.mjs` 配回归断言。
+- 按钮体系收编（原语推广 A1）：取证发现 `ui/Button` 的样式与裸 `rp-btn` 并不等价
+  （产物中 main.scss 旧基础规则位置更晚、实际生效，覆盖 ui/button.scss 新规格），
+  且变体命名双轨（`rp-btn-primary` / `rp-btn-sm` 与 BEM `--primary` 并存）。现以
+  `web/src/ui/button.scss` 为按钮唯一真源，基础规格按「迁移前实际生效」迁入
+  （视觉零变化），变体统一为 `.rp-btn--primary` / `.rp-btn--sm`，暗色覆盖同步改名；
+  53 处静态类裸 `<button class="rp-btn…">` 收编为 `<Button>`（Menu 触发钮 /
+  FilePickButton label 等特殊交互件登记保留）；新增守护 `test/button-sources.test.mjs`
+  （单源 + 旧名清零 + 裸 button 白名单）并入 `npm test`。
+- 分段控件单源（承 A1）：`.rp-seg` 家族从 `styles/main.scss` 迁入 `ui/segmented.scss`
+  （含 focus 组旧行），手搓用法清零；新增守护 `test/segmented-sources.test.mjs`
+  （真源 / 旧选择器清零 / jsx 手搓清零 / ResourceModeGroup 收编点）并入 `npm test`。
+- 原语推广收口（A3）：`.rp-range` 本体外观整套（含伪元素轨道/滑块、disabled）从
+  `styles/main.scss` 迁入 `ui/slider.scss`，focus 由 `m.focus-ring` 承担；
+  字段间距去双源——`ui/field.scss` 的 `.rp-field` 不再重复声明 margin-bottom
+  （间距真源在基础层），`ui/Field` 增 `htmlFor` 支持并在预设字段落地（label 读屏关联）。
+  新增守护 `test/primitives-single-source.test.mjs` 并入 `npm test`。
+  经勘察登记保留：Select 裸用（sort select 与相邻输入框刻意配套、进阶区灰底为次级
+  层次）、Field 手搓件（hint 类混杂 / rp-check 顺序特殊，视觉已统一，不收编）。
+- 分组组件单源（原语推广）：取证发现双 Group 并存——根 `web/src/Group.jsx`（静态
+  `.rp-group`，14 处引用）与 `ui/Group.jsx`（折叠卡片 `.rp-ui-group`），且样式面板出现
+  同名双标题（卡片「字格」内嵌静态「字格」、卡片「文字」内嵌静态「文字」）。现删除根
+  组件、收编为 `ui/Group` 的 `variant="card" | "flat"` 两形态（flat 规格逐值照搬原
+  main.scss 规则、视觉零变化）；GridPanel / TextPanel 删除外层同名组包裹（内部
+  「颜色」「格线」改 flat），设置框五组与预设 / 纸张组改 flat variant；样式真源迁至
+  `ui/group.scss`。新增守护 `test/group-sources.test.mjs`（根组件不存在 / import 指向
+  ui / 裸 rp-group 清零 / flat 消费者齐全）并入 `npm test`。
 
 ## [v0.0.6] - 2026-12-03
 

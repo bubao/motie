@@ -118,12 +118,12 @@
 
 	/* 排版模板（顺序即界面顺序） */
 	Z.TEMPLATES = [
-		{ key: 'normal', name: '正常' },
-		{ key: 'trace', name: '整页描红' },
+		{ key: 'normal', name: '范字临摹' },
+		{ key: 'trace', name: '逐字描红' },
 		{ key: 'trace3', name: '一字三描红' },
 		{ key: 'lead', name: '首字范字' },
 		{ key: 'rhythm', name: '节奏描红' },
-		{ key: 'blank', name: '空临格' }
+		{ key: 'blank', name: '纯临写' }
 	];
 	Z.TEMPLATE_KEYS = Z.TEMPLATES.map(function (t) { return t.key; });
 

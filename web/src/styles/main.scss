@@ -1,0 +1,1508 @@
+/* React 完整版面板样式（预览区复用 css/ 的字格 / 分页 / 打印样式） */
+@use './tokens' as t;
+@use '../../../css/palette' as pal;
+
+.rp-skip-link {
+	/* 跳转链接（U1）：默认移出视口，仅 :focus-visible 时显现 */
+	position: fixed;
+	left: 12px;
+	top: -48px;
+	z-index: t.$z-skip;
+	padding: 8px 12px;
+	background: var(--sheet);
+	color: var(--ink);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	font-size: var(--fs-md);
+	text-decoration: none;
+	transition: top .12s ease-out;
+}
+
+.rp-skip-link:focus-visible {
+	top: 10px;
+	outline: 2px solid rgba(var(--ink-rgb), .9);
+	outline-offset: 2px;
+}
+
+.rp {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	overflow: hidden;
+}
+
+/* ---------- 顶栏：品牌 / 主题 / 输出 ---------- */
+
+
+
+
+
+
+
+
+
+
+/* ---------- 主体：rail + 面板 + 预览 ---------- */
+
+.rp-body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+.rp-shell {
+	display: flex;
+	flex: 0 0 auto;
+	/* WebKit 的 flex item automatic minimum size 计算与 Chrome 不同：
+	 * 缺 min-width:0 时 rail 已折成 32px，shell/面板位置却不跟着收缩，表现为「侧边栏没缩回去」 */
+	min-width: 0;
+	min-height: 0;
+}
+
+.rp-page-note {
+	margin: 2px 0 0;
+	font-size: var(--fs-sm);
+	color: var(--ink-faint);
+}
+
+
+/* 产物版本号（构建时由 package.json 注入） */
+
+/* 分组样式已收编至 ui/group.scss（card + flat 两 variant，唯一真源）。 */
+
+/* 面板内空状态（empty-next-step）：软圆底图标 + 标题 + 一句说明 + 行动按钮，
+ * 与预览区的大空态盒 .rp-empty 区分 */
+.rp-empty-note {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: 20px t.$space-2_5;
+	color: var(--ink-faint);
+}
+
+.rp-empty-note .rp-empty-mark {
+	width: 48px;
+	height: 48px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: var(--ui-subtle);
+	color: var(--ink-faint);
+}
+
+.rp-empty-note .rp-empty-mark svg {
+	display: block;
+}
+
+.rp-empty-note .rp-empty-title {
+	margin: 4px 0 0;
+	font-size: var(--fs-md);
+	font-weight: 600;
+	color: var(--ink);
+	text-align: center;
+}
+
+.rp-empty-note p {
+	margin: 0;
+	font-size: var(--fs-sm);
+	text-align: center;
+}
+
+.rp-empty-note .rp-actions {
+	margin-top: 12px;
+}
+
+.rp-field {
+	margin-bottom: t.$space-2_5;
+}
+
+.rp-field > label {
+	display: block;
+	margin-bottom: 4px;
+	font-size: var(--fs-md);
+	color: var(--ink);
+}
+
+/* 下拉框：隐藏原生箭头，换中性灰 chevron（两套主题下都清晰，不随 DPI 模糊） */
+select.rp-input {
+	appearance: none;
+	-webkit-appearance: none;
+	padding-right: 30px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' fill='none' stroke='%238a857c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+}
+
+/* 数值型短输入（端口 / 截取字数）统一宽度，替代逐处内联尺寸。
+ * 双类选择器必须放在 .rp-input{width:100%} 之后仍生效（同单类时后者会覆盖 width） */
+.rp-input.rp-input-num {
+	width: 96px; /* 容得下「当前 N 字」与 number spinner，不与相邻按钮挤 */
+	flex: none;
+}
+
+.rp-input,
+.rp-textarea {
+	width: 100%;
+	padding: t.$space-1_5 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	font: inherit;
+	font-size: var(--fs-md);
+	background: var(--sheet);
+	color: var(--ink);
+}
+
+.rp-textarea {
+	min-height: 92px;
+	resize: vertical;
+}
+
+/* 输入区 hover：边框提亮一档（与 .rp-btn:hover 家族一致）；聚焦时不抢焦点态 */
+.rp-input:hover:not(:focus),
+.rp-textarea:hover:not(:focus),
+select.rp-input:hover:not(:focus) {
+	border-color: var(--ink-faint);
+}
+
+/* 四向边距：2×2 网格，标签在输入框上方 */
+.rp-margin-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: t.$space-1_5;
+}
+
+.rp-margin-grid label {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--fs-xs);
+	color: var(--ink-soft);
+}
+
+.rp-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.rp-check input[type="checkbox"] {
+	accent-color: var(--cinnabar);
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	flex: none;
+	cursor: pointer;
+}
+
+.rp-row output {
+	min-width: 44px;
+	text-align: right;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+/* 字帖类型：内容页顶部横向 tab 栏（5 项等分一行） */
+
+
+
+
+
+.rp-tpl {
+	display: flex;
+	flex-wrap: wrap;
+	gap: t.$space-1_5;
+}
+
+.rp-tpl button {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	padding: t.$space-1_5 4px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--sheet);
+	cursor: pointer;
+	/* button UA 样式不继承字体，需显式声明，否则文字回退系统默认体 */
+	font: inherit;
+	font-size: var(--fs-xs);
+	color: var(--ink);
+}
+
+.rp-tpl button.is-active {
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
+	background: var(--ui-active-warm);
+}
+
+/* 控笔图案选择器：纯图形按钮（C1），无文字；右上角标图形字符（alias） */
+.rp-pattern-btn {
+	position: relative;
+	width: 38px;
+	height: 34px;
+	padding: 4px;
+	justify-content: center;
+}
+
+/* 通用选项卡片规则（.rp-tpl button / .rp-tpl button:hover，最高 0-2-1）会覆盖
+ * 上面的 38px（0-1-0），使控笔 / 笔画按钮被拉成通栏；这里以 0-3-1 显式还原网格尺寸 */
+.rp-tpl button.rp-pattern-btn,
+.rp-tpl button.rp-pattern-btn:hover {
+	width: 38px;
+}
+
+.rp-tpl button.rp-pattern-btn.has-name,
+.rp-tpl button.rp-pattern-btn.has-name:hover {
+	width: 58px;
+}
+
+/* 右上角图形字符（alias）：aria-hidden 角标，不参与朗读 */
+.rp-pattern-alias {
+	position: absolute;
+	top: 1px;
+	right: 3px;
+	font-size: var(--fs-xs);
+	line-height: 1;
+	opacity: .55;
+	pointer-events: none;
+}
+
+.rp-pattern-btn.is-active .rp-pattern-alias {
+	opacity: 1;
+}
+
+.rp-pattern-svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+/* 笔画库按钮：剪影 + 名称（比控笔纯图形按钮更宽更高） */
+.rp-pattern-btn.has-name {
+	width: 58px;
+	height: 46px;
+	padding: 4px 2px;
+	gap: 2px;
+}
+.rp-pattern-btn.has-name .rp-pattern-svg {
+	height: 22px;
+	flex: none;
+}
+.rp-pattern-name {
+	font-size: var(--fs-xs);
+	line-height: 1.1;
+	white-space: nowrap;
+	opacity: .9;
+}
+
+.mini-grid {
+	display: inline-flex;
+	flex-wrap: nowrap;
+	gap: 2px;
+}
+
+/* 模板字段头：左侧标题 + 右侧「每行 N 格」标注（T1.12） */
+
+
+
+.mini-grid i {
+	width: 8px;
+	height: 8px;
+	border-radius: 1px;
+	background: var(--line);
+}
+
+.mini-grid i.on {
+	background: var(--ink);
+}
+
+.mini-grid i.soft {
+	background: var(--ink-faint);
+}
+
+.mini-grid i.empty {
+	border: 1px dashed var(--line);
+	background: transparent;
+}
+
+.rp-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: t.$space-2_5;
+}
+
+.rp-swatches button {
+	position: relative;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 2px solid transparent;
+	border-radius: 50%;
+	cursor: pointer;
+	transition: transform .12s ease, box-shadow .14s ease, border-color .14s ease;
+}
+
+/* 色板命中区：视觉 26px，点击热区 36px（target-size）；间距 10px 保证不相叠 */
+.rp-swatches button::after {
+	content: '';
+	position: absolute;
+	inset: -5px;
+}
+
+.rp-swatches button:hover {
+	transform: scale(1.1);
+}
+
+/* 选中：色点 + 空气缝 + 朱砂外环（比单纯描边更醒目） */
+.rp-swatches button.is-active {
+	border-color: transparent;
+	box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--cinnabar);
+}
+
+/* 描红「自动」= 同范字色减半透明度：整块半透明表示 */
+.rp-swatches button.is-trace-auto {
+	opacity: .5;
+}
+
+/* 字格样式选择器：图标（同源 zg SVG）+ 名称，避免文字在圆按钮内换行溢出 */
+.rp-zg-styles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: t.$space-1_5;
+}
+
+.rp-zg-btn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	width: 66px;
+	padding: 5px 2px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--sheet);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-xs);
+	line-height: 1.2;
+	color: var(--ink);
+}
+
+.rp-zg-btn.is-active {
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
+	background: var(--ui-active-warm);
+}
+
+.rp-zg-icon {
+	width: 44px;
+	height: 44px;
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: contain;
+}
+
+/* 名称允许换行居中：长名（如「田字格+拼音条」）不再单侧溢出压住邻卡 */
+.rp-zg-name {
+	width: 100%;
+	min-height: 2.4em; /* 单行名垂直居中、双行名撑高，网格卡片等高 */
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: break-word;
+}
+
+/* 推荐搭配 chips */
+.rp-schemes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: t.$space-1_5;
+}
+
+.rp-scheme-btn,
+.rp-sample-cat {
+	padding: 5px t.$space-2_5;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--sheet);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-sm);
+	color: var(--ink);
+	transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+}
+
+.rp-scheme-btn:hover,
+.rp-sample-cat:hover {
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
+	background: var(--ui-subtle);
+}
+
+/* 快捷形态当前态 */
+.rp-scheme-btn.is-active,
+.rp-sample-cat.is-active {
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
+	background: var(--ui-active-warm);
+}
+
+/* 示例库（A1）：搜索 + 分类 chips + 收藏列表 */
+.rp-sample-list {
+	display: flex;
+	flex-direction: column;
+	/* 配合星标命中区外扩 3px，行间保持 ≥6px 避免热区重叠；
+	 * overflow-x:hidden 防止星标 ::after 的外扩在经典滚动条平台（Windows WebView2）
+	 * 产生多余横向滚动余量（实测 scrollWidth = clientWidth + 2） */
+	gap: t.$space-1_5;
+	max-height: 260px;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.rp-sample-item {
+	display: flex;
+	align-items: stretch;
+	gap: 8px;
+}
+
+.rp-sample-main {
+	flex: 1;
+	width: 100%;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	/* button 的 UA 样式在 WebKit 下按内容居中/定宽，子项不会被拉伸到卡片宽度，
+	 * 需显式声明 stretch，长文本才能被 min-width:0 + overflow 截断 */
+	align-items: stretch;
+	gap: 1px;
+	padding: 5px 8px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--sheet);
+	cursor: pointer;
+	text-align: left;
+}
+
+/* 交互卡片/选项悬停：全 app 统一为「朱砂描边 + 浅底」反馈（与选中态同族），
+ * 避免同类控件各自一套（红边 / 灰边 / 仅文字） */
+.rp-tpl button,
+.rp-zg-btn,
+.rp-sample-main,
+
+.rp-tpl button:hover,
+.rp-zg-btn:hover,
+.rp-sample-main:hover,
+
+/* 二者都是 .rp-sample-main（column flex）的子项：min-width:0 必须显式声明，
+ * 否则 WebKit 会按 min-content 撑开盒子（Chrome 下恰好不触发），长文本/长预览会溢出卡片 */
+.rp-sample-name {
+	min-width: 0;
+	width: 100%;
+	/* 长名（含无空格长串）在 WebKit 下按 min-content 撑开、溢出卡片，需可断行 */
+	overflow-wrap: break-word;
+	font-size: var(--fs-sm);
+	color: var(--ink);
+	line-height: 1.3;
+}
+
+.rp-sample-text {
+	min-width: 0;
+	width: 100%;
+	font-size: var(--fs-xs);
+	color: var(--ink-soft);
+	line-height: 1.3;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.rp-sample-star {
+	position: relative;
+	flex: none;
+	width: 30px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid transparent;
+	border-radius: 8px;
+	background: transparent;
+	cursor: pointer;
+	color: var(--ink-faint);
+}
+
+/* 星标命中区：视觉 30px，点击热区 36px（target-size） */
+.rp-sample-star::after {
+	content: '';
+	position: absolute;
+	inset: -3px;
+}
+
+.rp-sample-star:hover {
+	color: var(--cinnabar);
+}
+
+.rp-sample-star.is-on {
+	color: var(--cinnabar);
+}
+
+/* 恢复默认外观 */
+.rp-reset-btn {
+	padding: 5px 12px;
+	border: 1px dashed var(--line);
+	border-radius: 6px;
+	background: transparent;
+	cursor: pointer;
+	font-size: var(--fs-sm);
+	color: var(--ink);
+}
+
+.rp-reset-btn:hover {
+	border-color: var(--cinnabar);
+	color: var(--cinnabar);
+}
+
+/* 字格颜色行：预设色板 + 原生取色器 */
+.rp-zg-colors {
+	display: flex;
+	align-items: center;
+	gap: t.$space-2_5;
+}
+
+.rp-color-input {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 2px dashed var(--line-strong, var(--line));
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+}
+
+.rp-color-input::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.rp-color-input::-webkit-color-swatch {
+	border: 0;
+	border-radius: 50%;
+}
+
+/* 相邻两组动作之间留出节奏（如字帖页「打开/另存为」与「搜索/刷新」） */
+.rp-actions + .rp-actions {
+	margin-top: 8px;
+}
+
+.rp-check {
+	display: flex;
+	align-items: center;
+	gap: t.$space-1_5;
+	font-size: var(--fs-md);
+	color: var(--ink);
+}
+
+/* ---------- 折叠区（内容工具 / 重复字统计） ---------- */
+
+
+
+
+
+
+
+
+/* ---------- 输出操作 ---------- */
+
+.rp-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+/* 紧凑动作行（接入区的「测试连接 / 保存 / 清除」）：输入框独占一行后，
+ * 三个动作等宽密排；按钮尺寸覆写见 ui/button.scss（A1 收编后唯一真源） */
+.rp-actions-compact {
+	margin-top: 8px;
+	gap: 8px;
+}
+
+/* busy 指示：导出 PDF 生成中（打印按钮同步禁用） */
+.rp-spinner {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	margin-right: t.$space-1_5;
+	border: 2px solid var(--line);
+	border-top-color: var(--ink-soft);
+	border-radius: 50%;
+	vertical-align: -2px;
+	animation: rp-spin .7s linear infinite;
+}
+
+@keyframes rp-spin {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rp-spinner { animation: none; }
+}
+
+/* 文件选择按钮（label + 透明 input）：禁用态与 button 看齐 */
+.rp-file-btn.is-disabled {
+	opacity: .6;
+	cursor: not-allowed;
+}
+
+/* 图标操作钮：空间受限区域（面板列宽 / 行内工具组）用纯图标 + title 提示，
+ * hover / 焦点语言与全应用统一（朱砂描边 + 暖底） */
+.rp-icon-btn {
+	display: inline-flex;
+	position: relative;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--sheet);
+	color: var(--ink-soft);
+	cursor: pointer;
+	transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+}
+
+/* 命中区：视觉保持 28px，点击热区外扩到 36px（ui-polish-audit target-size），
+ * 相邻操作区间距同步 ≥10px 避免热区重叠 */
+.rp-icon-btn::after {
+	content: '';
+	position: absolute;
+	inset: -5px;
+}
+
+.rp-icon-btn:hover:not(:disabled) {
+	border-color: var(--cinnabar);
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
+}
+
+.rp-icon-btn:focus-visible {
+	outline: 2px solid var(--cinnabar);
+	outline-offset: 2px;
+}
+
+.rp-icon-btn:disabled {
+	color: var(--ink-faint);
+	cursor: not-allowed;
+}
+
+.rp-hint-note {
+	width: 100%;
+	margin: 4px 0 0;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+/* 更新说明（Release notes）：等宽字体、保留换行、限高滚动，长文不撑破面板 */
+.rp-update-notes {
+	width: 100%;
+	max-height: 128px;
+	overflow: auto;
+	margin: t.$space-1_5 0 0;
+	padding: 8px t.$space-2_5;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: var(--fs-sm);
+	line-height: 1.5;
+	color: var(--ink-soft);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.rp-hint-link {
+	margin-left: t.$space-1_5;
+	color: var(--cinnabar);
+	text-decoration: underline;
+}
+
+/* 重复字统计（T1.3） */
+.rp-stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px t.$space-1_5;
+	margin-top: t.$space-1_5;
+	font-size: var(--fs-sm);
+	color: var(--ink);
+}
+
+.rp-stats-item {
+	padding: 1px t.$space-1_5;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--ui-subtle);
+}
+
+.rp-stats-empty {
+	color: var(--ink-faint);
+}
+
+/* 设置预设列表（T1.4） */
+.rp-presets {
+	margin: t.$space-1_5 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rp-presets-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 0;
+	font-size: var(--fs-sm);
+	border-bottom: 1px solid var(--line);
+}
+
+.rp-presets-name {
+	flex: 1;
+	color: var(--ink);
+}
+
+.rp-presets-ops {
+	display: inline-flex;
+	gap: 8px;
+}
+
+.rp-presets-rename {
+	display: inline-flex;
+	align-items: center;
+	gap: t.$space-1_5;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.rp-presets-rename .rp-input {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+}
+
+.rp-presets-rename .rp-link {
+	white-space: nowrap;
+}
+
+/* 改名时旧名让位给输入框 */
+.rp-presets-item.is-renaming .rp-presets-name {
+	display: none;
+}
+
+/* 键盘焦点可见（P2-10）：面板控件统一轮廓，深色下默认轮廓不稳定。
+ * 覆盖顶栏分段控件 / 胶囊 chips / 滑杆 / 取色器 / 恢复按钮等漏项 */
+.rp-input:focus-visible,
+.rp-textarea:focus-visible,
+.rp-tpl button:focus-visible,
+.rp-zg-btn:focus-visible,
+.rp-swatches button:focus-visible,
+	.rp-link:focus-visible,
+	.rp-scheme-btn:focus-visible,
+.rp-sample-cat:focus-visible,
+.rp-reset-btn:focus-visible,
+.rp-color-input:focus-visible {
+	outline: 2px solid var(--cinnabar);
+	outline-offset: 2px;
+}
+
+.rp-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-sm);
+	color: var(--cinnabar);
+	transition: color .14s ease;
+}
+
+.rp-link:hover {
+	text-decoration: underline;
+}
+
+/* aria-disabled（非原生 disabled，保留 tooltip 与点击反馈）时的弱化外观 */
+.rp-link.is-disabled {
+	opacity: .45;
+	cursor: default;
+}
+
+.rp-link.is-disabled:hover {
+	text-decoration: none;
+}
+
+/* 字体管理器（T3.3） */
+.rp-font-current {
+	display: flex;
+	align-items: center;
+	gap: t.$space-1_5;
+	margin: 0;
+	font-size: var(--fs-md);
+	color: var(--ink);
+}
+
+.rp-font-current-tag {
+	padding: 1px t.$space-1_5;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--ui-subtle);
+	font-size: var(--fs-xs);
+	color: var(--ink-soft);
+}
+
+.rp-font-list {
+	margin: t.$space-1_5 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rp-font-item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: t.$space-1_5 0;
+	border-bottom: 1px solid var(--line);
+	transition: background-color .14s ease;
+}
+
+/* 字体列表选中：暖底 + 左侧朱砂条（列表项选中惯例） */
+.rp-font-item.is-active {
+	background: var(--ui-active-warm);
+	box-shadow: inset 2px 0 0 var(--cinnabar);
+}
+
+.rp-font-item:hover:not(.is-active) {
+	background: var(--ui-subtle);
+	/* 行左侧细灰条：hover 即时反馈（选中态则是朱砂条 + 暖底，语义区分） */
+	box-shadow: inset 2px 0 0 var(--ink-faint);
+}
+
+/* 停用字体：降低前景对比而非整块淡化，保证名字仍可读（readable-disabled） */
+.rp-font-item.is-disabled .rp-font-preview,
+.rp-font-item.is-disabled .rp-font-name {
+	color: var(--ink-faint);
+}
+
+.rp-font-preview {
+	min-width: 72px;
+	font-size: var(--fs-2xl);
+	line-height: 1.2;
+	color: var(--ink);
+}
+
+/* 预览字样输入框：大字 + 当前生效字体，输入即预览（去掉重复的只读预览） */
+.rp-font-preview-input {
+	padding: t.$space-2_5 12px;
+	font-size: var(--fs-2xl);
+	line-height: 1.2;
+}
+
+.rp-font-info {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 90px;
+}
+
+.rp-font-name {
+	font-size: var(--fs-md);
+	color: var(--ink);
+	word-break: break-all;
+}
+
+.rp-font-meta {
+	font-size: var(--fs-xs);
+	color: var(--ink-faint);
+}
+
+.rp-font-ops {
+	display: flex;
+	flex-wrap: wrap;
+	/* 图标钮命中区外扩 5px，间距 ≥10px 避免热区重叠 */
+	gap: t.$space-2_5;
+	margin-left: auto;
+}
+
+/* 行内编辑态（改名 / 标签）：输入框收缩占剩余宽，确定 / 取消不换行。
+ * basis 取 0：input 的 HTML size 属性会让 max-content 接近整行（实测 189px），
+ * auto 基准会把两个按钮挤出换行；按钮侧覆写见 ui/button.scss */
+.rp-font-ops .rp-input {
+	flex: 1 1 0%;
+	width: auto;
+	min-width: 0;
+}
+
+/* ---------- 右：预览 ---------- */
+
+.rp-preview {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	padding: 20px;
+	position: relative; /* 缩放条浮层定位基准 */
+	/* 纵向 flex：内层负责滚动，缩放条浮于其上不随内容滚动 */
+	display: flex;
+	flex-direction: column;
+}
+
+/* 纸张列表滚动区（打印时不滚动，尺寸由 @page 决定） */
+.rp-preview-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	/* 为右下角缩放条预留空间：避免常驻浮层遮挡页脚（删去本页 / 与下页合并） */
+	padding-bottom: 84px;
+}
+
+/* 每页一张 A4 比例纸卡片 + 页码，打印时按卡片分页 */
+.rp-page {
+	margin-bottom: 20px;
+}
+
+.rp-page:last-child {
+	margin-bottom: 0;
+}
+
+/* 缩放层：布局尺寸 = 纸张 × scale，水平居中 */
+.rp-page-zoom {
+	margin: 0 auto;
+}
+
+.rp-page-sheet {
+	/* 宽度由内联样式按 96dpi 真实像素给出（与打印 / PDF 同源），窄区横向滚动 */
+	margin: 0;
+	position: relative; /* 页码定位基准（P1-5） */
+	display: flex; /* 内容区交给 page-block 撑满（P3-19 末行贴底） */
+	flex-direction: column;
+	padding: 20px;
+	/* 纸张底色 / 纹理（C-d）：变量由 #printContent 注入，屏幕 / 打印同源 */
+	background-color: var(--paper-bg, var(--sheet));
+	background-image: var(--paper-texture, none);
+	background-repeat: repeat;
+	background-size: 180px 180px; /* = core/paper.js PAPER_TILE_PX */
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	box-shadow: var(--shadow);
+}
+
+.rp-page-no {
+	position: absolute; /* 屏幕：卡片外下方，保持原预览观感（P1-5） */
+	left: 0;
+	right: 0;
+	bottom: -16px;
+	max-width: 820px;
+	margin: 0 auto;
+	text-align: center;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+/* 元信息行（T2.2）：姓名 / 日期，独占一行 */
+.rp-meta {
+	display: block;
+	margin-bottom: 2px;
+}
+
+.rp-count {
+	max-width: 820px;
+	margin: t.$space-2_5 auto 0;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+/* 缩放条：右下角浮层（绝对定位；no-print 打印时隐藏） */
+.rp-zoombar {
+	position: absolute;
+	right: 32px;
+	bottom: 32px;
+	z-index: t.$z-zoombar;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 4px;
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	box-shadow: var(--shadow);
+}
+
+.rp-zoom-btn,
+.rp-zoom-pct,
+.rp-zoom-fit {
+	position: relative;
+	font: inherit;
+	color: var(--ink);
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+
+/* 命中区：视觉保持 28px，热区外扩到 36px（ui-polish-audit target-size）；
+ * zoombar 内相邻间距 2px + 两侧各 4px = 10px，热区不重叠 */
+.rp-zoom-btn::after,
+.rp-zoom-pct::after,
+.rp-zoom-fit::after {
+	content: '';
+	position: absolute;
+	inset: -4px;
+}
+
+.rp-zoom-btn {
+	width: 28px;
+	height: 28px;
+	border-radius: 6px;
+	font-size: var(--fs-xl);
+	line-height: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.rp-zoom-btn:hover:not(:disabled),
+.rp-zoom-pct:hover,
+.rp-zoom-fit:hover {
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
+}
+
+.rp-zoom-btn:disabled {
+	color: var(--ink-faint);
+	cursor: not-allowed;
+}
+
+.rp-zoom-pct {
+	min-width: 52px;
+	height: 28px;
+	padding: 0 t.$space-1_5;
+	border-radius: 6px;
+	font-size: var(--fs-sm);
+	text-align: center;
+}
+
+/* fit 模式下百分比只是状态显示（手动接管后恢复可点） */
+.rp-zoom-pct.is-auto {
+	color: var(--ink-faint);
+}
+
+.rp-zoom-sep {
+	width: 1px;
+	height: 18px;
+	margin: 0 3px;
+	background: var(--line);
+}
+
+.rp-zoom-fit {
+	height: 28px;
+	padding: 0 t.$space-2_5;
+	border-radius: 6px;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+.rp-zoom-fit.is-active {
+	background: var(--ui-active-warm);
+	color: var(--cinnabar);
+	font-weight: 600;
+}
+
+.rp-zoombar button:focus-visible {
+	outline: 2px solid var(--cinnabar);
+	outline-offset: 1px;
+}
+
+/* 空内容引导：未输入时不渲染空页，给出开始路径（打印时随 no-print 隐藏） */
+.rp-empty {
+	max-width: 820px;
+	margin: 8px auto 0;
+	padding: 44px 24px;
+	border: 1px dashed var(--line);
+	border-radius: 10px;
+	text-align: center;
+	color: var(--ink-soft);
+}
+
+
+.rp-empty-title {
+	margin: 0 0 4px;
+	font-size: var(--fs-lg);
+	color: var(--ink);
+}
+
+
+
+/* 打印时隐藏顶栏 / rail / 面板与统计行；页码按 ShowPageNo 配置显示（T2.2）。
+ * 本文件只管 React 版壳层与预览几何（分页 / 页码定位）；全局元素（.no-print / .overlay）
+ * 与打印变量覆盖统一在 css/main.css 的 @media print 中，避免两处同权重复声明。 */
+@media print {
+	.rp-count {
+		display: none !important;
+	}
+
+	.rp,
+	.rp-body,
+	.rp-preview {
+		display: block;
+		padding: 0;
+		overflow: visible;
+	}
+
+	/* 内层滚动区交回普通块流，尺寸由 @page 决定 */
+	.rp-preview-scroll {
+		display: block;
+		overflow: visible;
+		padding-bottom: 0; /* 屏幕预留的缩放条空间不参与打印分页 */
+	}
+
+	.rp {
+		height: auto;
+	}
+
+	.rp-page {
+		break-after: page;
+		page-break-after: always;
+		margin-bottom: 0;
+	}
+
+	.rp-page:last-child {
+		break-after: auto;
+		page-break-after: auto;
+	}
+
+	.rp-page-zoom {
+		width: auto !important; /* 打印不缩放，尺寸由 @page 决定 */
+		height: auto !important;
+		margin: 0;
+		position: relative; /* 页码绝对定位基准（P1-5） */
+		/* 内容区高 + 页码区（≤ 下边距），整体仍落在纸张内，不产生额外页 */
+		min-height: var(--print-h, 100)mm;
+	}
+
+	.rp-page-sheet {
+		width: auto !important; /* 覆盖屏幕内联宽度，打印纸张尺寸由 @page 决定 */
+		max-width: none;
+		aspect-ratio: auto; /* 打印纸张尺寸由 @page 决定 */
+		display: flex; /* 与屏幕一致：内容区交给 page-block 撑满（P3-19） */
+		flex-direction: column;
+		border: none;
+		box-shadow: none;
+		padding: 0 !important; /* 覆盖屏幕内联页边距，打印页边距由 @page 决定 */
+		min-height: var(--print-h, 100)mm; /* 内容区撑满（页高 − 上下页边距） */
+		box-sizing: border-box;
+		transform: none !important; /* 覆盖屏幕缩放 */
+	}
+
+	.rp-page-no {
+		position: absolute; /* 固定页底（P1-5） */
+		left: 0;
+		right: 0;
+		/* 末行贴底后页码落入下边距内（P3-19），并按下边距上限收缩避免溢出（P3-20）；
+		 * line-height 收紧使页码高度 = 14.4px，与 bottom 上限一致，不压末行。 */
+		bottom: calc(-1 * min(14.4px, var(--print-mb-px, 19px)));
+		line-height: 1.2;
+		margin: 0;
+	}
+}
+
+/* ---------- 全局轻提示（T2.5） ---------- */
+
+.rp-toasts {
+	position: fixed;
+	right: 20px;
+	bottom: 20px;
+	z-index: t.$z-toast;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-width: min(360px, calc(100vw - 40px));
+}
+
+.rp-toast {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: t.$space-2_5 12px;
+	border-radius: 8px;
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-left-width: 3px;
+	box-shadow: var(--shadow);
+	font-size: var(--fs-md);
+	color: var(--ink);
+	animation: rp-toast-in .18s ease-out;
+}
+
+.rp-toast-success { border-left-color: var(--success); }
+.rp-toast-error { border-left-color: var(--cinnabar); }
+.rp-toast-info { border-left-color: var(--info); }
+
+.rp-toast-text { flex: 1; }
+
+.rp-toast-action {
+	padding: 2px 8px;
+	border: 1px solid var(--cinnabar);
+	border-radius: 4px;
+	background: none;
+	color: var(--cinnabar);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-sm);
+	transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+/* hover：暖底反馈；文字/描边保持 --cinnabar（深色主题的 --cinnabar-deep 偏暗，
+ * 用作文字色对比度不足，故不随主题加深） */
+.rp-toast-action:hover {
+	background: var(--ui-active-warm);
+}
+
+.rp-toast-close {
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	font-size: var(--fs-lg);
+	line-height: 1;
+	color: var(--ink-faint);
+	transition: color .14s ease;
+}
+
+.rp-toast-close:hover {
+	color: var(--cinnabar);
+}
+
+@keyframes rp-toast-in {
+	from { opacity: 0; transform: translateY(6px); }
+	to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rp-toast { animation: none; }
+	.rp-link, .rp-icon-btn { transition: none; }
+	.rp-scrim, .rp-modal { animation: none; }
+}
+
+/* 窄屏（L3）：rail / 抽屉 / 遮罩 / 层级已收归 web/src/ui/app-shell.scss（M8），此处只留预览留白 */
+@media (max-width: 720px) {
+	/* 小屏收窄预览留白，给纸张卡片让位（纸宽固定 px，超出部分横向滚动） */
+	.rp-preview {
+		padding: 12px;
+	}
+
+	.rp-page {
+		margin-bottom: 12px;
+	}
+}
+
+/* 资源状态行（P2-9）：assets.js renderStatus 复用 */
+.field-hint {
+	margin: 4px 0 0;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+.field-hint-error {
+	color: var(--cinnabar);
+}
+
+/* ---------- 分享二维码浮层（D4） ---------- */
+
+/* 通用浮层遮罩：所有模态框（分享二维码 / 预设导入等）共用一套 */
+.rp-scrim {
+	position: fixed;
+	inset: 0;
+	background: rgba(28, 26, 22, .5);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: t.$z-float;
+}
+
+/* 通用模态容器：窄型 320（二维码），宽型 420（导入预设） */
+.rp-modal {
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	padding: 20px 22px;
+	max-width: 320px;
+	width: calc(100vw - 48px);
+	text-align: center;
+	box-shadow: 0 12px 32px rgba(20, 18, 14, .25);
+}
+
+.rp-modal--wide {
+	max-width: 420px;
+	text-align: left;
+}
+
+.rp-modal-title {
+	margin: 0 0 4px;
+	font-size: var(--fs-lg);
+}
+
+/* 浮层入场：遮罩淡入 + 卡片轻微上浮，与 toast 的滑入同一节奏 */
+@keyframes rp-scrim-in {
+	from { opacity: 0; }
+}
+
+@keyframes rp-modal-in {
+	from { opacity: 0; transform: translateY(8px); }
+}
+
+.rp-scrim {
+	animation: rp-scrim-in .16s ease-out;
+}
+
+.rp-modal {
+	animation: rp-modal-in .18s cubic-bezier(.2, .8, .3, 1);
+}
+
+
+
+
+
+/* 通用确认条：危险操作（清空 / 删除）的二次确认共用同一容器语言。
+ * 纵向两行而非横向 space-between：面板列宽较窄时，横排会让两个按钮占满整行、
+ * 说明文字被挤到 min-content（竖排换行）；纵排在任意宽度下都稳定可读。 */
+.rp-confirm-bar {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 8px t.$space-2_5;
+	border: 1px dashed var(--cinnabar);
+	border-radius: 6px;
+	background: rgba(197, 62, 53, .05);
+}
+
+.rp-confirm-text {
+	font-size: var(--fs-sm);
+	line-height: 1.4;
+}
+
+.rp-confirm-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.rp-docs-warn {
+	color: var(--cinnabar);
+}
+
+.rp-star {
+	color: var(--ink-faint);
+}
+
+.rp-star:not(.is-on):hover {
+	color: var(--cinnabar);
+}
+
+.rp-star.is-on {
+	color: var(--star);
+}
+
+/* 星标为线性图标：未收藏描边，已收藏填充（--star）；尺寸对齐 .rp-icon-btn */
+.rp-star svg {
+	display: block;
+	width: 13px;
+	height: 13px;
+}
+
+.rp-star.is-on svg {
+	fill: currentColor;
+}
+
+/* 字体管理：搜索/排序/标签筛选与行内标签（F-a/F-b） */
+.rp-font-controls {
+	display: flex;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.rp-font-controls .rp-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.rp-font-sort {
+	flex: 0 0 128px;
+}
+
+.rp-font-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.rp-font-tags:not(.rp-font-tags-line) {
+	margin: t.$space-1_5 0 t.$space-2_5;
+}
+
+.rp-font-tags-line {
+	margin-top: 3px;
+}
+
+.rp-font-tag {
+	padding: 1px 8px;
+	font-size: var(--fs-xs);
+	line-height: 1.6;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--paper);
+	color: var(--ink-faint);
+	cursor: pointer;
+}
+
+.rp-font-tag:hover {
+	border-color: var(--ink-faint);
+}
+
+.rp-font-tag.is-on {
+	background: var(--ink);
+	color: var(--paper);
+	border-color: var(--ink);
+}
+
+.rp-font-tag.is-static {
+	cursor: default;
+}
+
+/* 预设导入浮层（P-a） */
+/* 预设导入浮层的文本域：宽度随宽型模态 */
+.rp-presetio-text {
+	width: 100%;
+	min-height: 88px;
+	resize: vertical;
+	margin-bottom: t.$space-2_5;
+}
+
+/* 页级微调工具条（Z3，不打印） */
+.rp-page-tools {
+	display: flex;
+	gap: t.$space-2_5;
+	justify-content: center;
+	margin-top: t.$space-1_5;
+	/* 预览纸恒亮（打印友好）：纸面控件重置为明色朱砂，避免深色主题下提亮朱砂压白底不足 4.5 */
+	--cinnabar: #{pal.$c-cinnabar};
+}
+
+/* ---------- 深色主题补丁（美化打磨 B 轮） ---------- */
+
+/* 印章白字压深色朱砂对比度不足（约 3.4:1），改用主按钮同口径深朱砂（≥7:1） */
+
+/* 确认条浅红底在深色下几乎不可见，改用提亮的朱砂低透明底 */
+html[data-theme="dark"] .rp-confirm-bar {
+	background: rgba(217, 106, 91, .10);
+}

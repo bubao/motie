@@ -1,0 +1,66 @@
+/* ==================== 打印 ==================== */
+
+@use 'palette' as pal;
+
+@page {
+	size: auto;
+	margin: 5mm 16mm;
+}
+
+@media print {
+	.no-print,
+	.overlay {
+		display: none !important;
+	}
+
+	/* 深色模式下打印仍输出亮色纸张。
+	 * 注：本块与上面 html[data-theme="dark"] 为**同特异性**（html+一个属性选择器），
+	 * 早先靠“打印块在源码更靠后”取胜；现用 !important 解除对源码顺序的依赖
+	 * （任何主题的变量定义都无法盖过打印覆盖）。 */
+	html[data-theme] {
+		--paper: #{pal.$c-paper} !important;
+		--sheet: #{pal.$c-sheet} !important;
+		--ink: #{pal.$c-ink} !important;
+		--ink-soft: #{pal.$c-ink-soft} !important; /* 与 --paper 对比度 ≥4.5（WCAG AA，U1） */
+		--ink-faint: #{pal.$c-ink-faint} !important;
+		--line: #{pal.$c-line} !important;
+		--cinnabar: #{pal.$c-cinnabar} !important;
+		--cinnabar-deep: #{pal.$c-cinnabar-deep} !important;
+		--shadow: 0 1px 2px rgba(35, 38, 43, .05), 0 10px 30px rgba(35, 38, 43, .07) !important;
+		--dot: rgba(35, 38, 43, .04) !important;
+		--ui-subtle: #{pal.$c-ui-subtle} !important;
+		--ui-active: #{pal.$c-ui-active} !important;
+		--ui-active-warm: #{pal.$c-ui-active-warm} !important;
+	}
+
+	/* 字帖（打印）：拼音格（type5）上区不显示拼音文字（四线三格占位，见 T2.1）；
+	 * 格上拼音条（type10）遵循 z2h「显示拼音」语义，拼音随字帖输出。 */
+	.cell.has-pinyin:not(.has-pinyin-bar) .cell-pinyin {
+		display: none;
+	}
+
+	html, body {
+		height: auto;
+		background: #{pal.$c-white} !important;
+		background-image: none !important;
+	}
+
+	/* 即使处于放大预览状态，打印也输出完整字帖 */
+	#printContent,
+	#printContent.is-hidden {
+		display: block !important;
+	}
+
+	/* 打印缩放（C-f）：页宽超出安全宽度时等比缩小（transform 不改变布局占位，
+	 * 每页仍落在原 @page 区域；Safari / WKWebView 均支持 transform，zoom 不支持） */
+	#printContent {
+		transform: scale(var(--print-zoom, 1));
+		transform-origin: top center;
+	}
+
+	/* 内容里的空行 = 分页 */
+	.page-break {
+		break-after: page;
+		page-break-after: always;
+	}
+}

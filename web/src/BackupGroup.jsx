@@ -3,9 +3,10 @@ import { useDispatch } from 'react-redux';
 import { pushToast } from './store.js';
 import { encodeBackup, parseBackup, mergeBackup } from './core/backup.ts';
 import FilePickButton from './FilePickButton';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
 import useBackendOnline from './useBackendOnline.js';
 import { downloadBlob } from './fileUtils.js';
+import { Button } from './ui/Button.jsx';
 
 export function BackupGroup() {
 
@@ -66,20 +67,20 @@ export function BackupGroup() {
 
 	if (online) return null; /* 桌面端：数据在本机磁盘，无需浏览器侧备份 */
 	return (
-		<Group title="数据备份">
+		<Group title="数据备份" variant="flat">
 			<div className="rp-field">
 				<label>导出 / 导入</label>
 				<div className="rp-actions">
-					<button type="button" className="rp-btn" onClick={onExport}>导出完整备份</button>
+					<Button onClick={onExport}>导出完整备份</Button>
 					{pending ? (
-						<button type="button" className="rp-btn rp-btn-primary" disabled={busy} onClick={confirmImport}>
+						<Button disabled={busy} onClick={confirmImport} variant="primary">
 							{busy ? <><span className="rp-spinner" aria-hidden="true" />导入中…</> : '确认导入'}
-						</button>
+						</Button>
 					) : (
 						<FilePickButton className="rp-btn" disabled={busy} accept=".json,application/json" onChange={onImportFile}>导入完整备份</FilePickButton>
 					)}
 					{pending && !busy && (
-						<button type="button" className="rp-btn" onClick={function () { setPending(null); }}>取消</button>
+						<Button onClick={function () { setPending(null); }}>取消</Button>
 					)}
 				</div>
 				{pending ? (

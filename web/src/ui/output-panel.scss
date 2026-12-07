@@ -1,0 +1,96 @@
+/* 输出面板（M4 T4.1）：元信息字段 + 输出动作区 */
+@use '../styles/tokens' as t;
+
+.rp-ui-output {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-3;
+}
+
+/* 元信息字段（MetaFields） */
+.rp-ui-meta-fields {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-2;
+}
+
+.rp-ui-text-field {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+
+	> span {
+		font-size: var(--fs-sm);
+		color: var(--ink-soft);
+	}
+
+	input[type="text"] {
+		height: 28px;
+		padding: 0 8px;
+		font-size: var(--fs-md);
+		color: var(--ink);
+		background: var(--ui-subtle);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+
+		&:focus { outline: none; border-color: var(--cinnabar); }
+	}
+}
+
+.rp-ui-check {
+	display: flex;
+	align-items: center;
+	gap: t.$space-2;
+	font-size: var(--fs-md);
+	color: var(--ink);
+	cursor: pointer;
+}
+
+/* 输出动作区 */
+.rp-ui-output-actions {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-2;
+}
+
+.rp-ui-output-label {
+	display: block;
+	font-size: var(--fs-sm);
+	color: var(--ink-soft);
+}
+
+.rp-ui-output-primary,
+.rp-ui-output-secondary {
+	display: flex;
+	gap: t.$space-2;
+	flex-wrap: wrap;
+
+	.rp-btn { white-space: nowrap; }
+}
+
+.rp-ui-output-primary .rp-btn--primary {
+	background: var(--cinnabar);
+	border-color: var(--cinnabar);
+	color: var(--on-accent);
+
+	&:hover:not(:disabled) { background: var(--cinnabar-deep); }
+}
+
+.rp-ui-output-hint {
+	font-size: var(--fs-xs);
+	line-height: 1.5;
+	color: var(--ink-soft);
+	margin-top: 2px;
+}
+
+.rp-ui-output-range { max-width: 220px; }
+
+.rp-ui-output-warn {
+	padding: t.$space-2;
+	font-size: var(--fs-sm);
+	line-height: 1.5;
+	color: var(--ink-soft);
+	background: var(--ui-active-warm);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}

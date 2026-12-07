@@ -1,0 +1,64 @@
+@use '../styles/tokens' as t;
+
+/* 新 UI 层内容面板（.rp-ui 作用域内生效） */
+.rp-ui-content-tabs {
+	display: flex;
+	gap: 2px;
+	border-bottom: 1px solid var(--line);
+	/* 六个字帖类型在窄面板（约 239px）排不下：允许横向滚动而非挤压换行 */
+	overflow-x: auto;
+	scrollbar-width: none;
+
+	&::-webkit-scrollbar { display: none; }
+}
+
+.rp-ui-content-tab { flex-shrink: 0; }
+
+.rp-ui-content-tab {
+	position: relative;
+	padding: t.$space-1 t.$space-2;
+	border: 0;
+	background: transparent;
+	color: var(--ink-soft);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-md);
+
+	&:hover {
+		color: var(--ink);
+	}
+
+	&.is-active {
+		color: var(--cinnabar);
+		font-weight: 600;
+
+		&::after {
+			content: '';
+			position: absolute;
+			right: t.$space-2;
+			bottom: -1px;
+			left: t.$space-2;
+			height: 2px;
+			background: var(--cinnabar);
+		}
+	}
+}
+
+.rp-ui-content-hint {
+	margin: t.$space-2 0 0;
+	color: var(--ink-faint);
+	font-size: var(--fs-xs);
+}
+
+/* 内容工具：按钮行允许换行，窄面板下不挤压 */
+.rp-toolbox-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: t.$space-2;
+	margin-top: t.$space-2;
+}
+
+.rp-ui-content .rp-ui-group {
+	margin-top: t.$space-4;
+}

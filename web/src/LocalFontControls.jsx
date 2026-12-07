@@ -91,7 +91,7 @@ export function LocalFontControls({
 							: '试试清除搜索或标签筛选。'}
 					</p>
 					{fontsEmpty === 'none' && !importing ? (
-						<label className="rp-btn rp-btn-primary rp-btn-sm" style={{ position: 'relative', marginTop: '12px' }}>
+						<label className="rp-btn rp-btn--primary rp-btn--sm" style={{ position: 'relative', marginTop: '12px' }}>
 							导入第一个字体
 							<input
 								type="file"

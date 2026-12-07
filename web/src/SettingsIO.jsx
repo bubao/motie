@@ -3,8 +3,9 @@ import { useDispatch, useSelector } from 'react-redux';
 import { importConfig, pushToast, setField } from './store.js';
 import { snapshotConfig } from './core/index.js';
 import FilePickButton from './FilePickButton';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
 import { downloadBlob } from './fileUtils.js';
+import { Button } from './ui/Button.jsx';
 
 export function SettingsIO() {
 
@@ -43,11 +44,11 @@ export function SettingsIO() {
 	}
 
 	return (
-		<Group title="设置">
+		<Group title="设置" variant="flat">
 			<div className="rp-field">
 				<label>导出 / 导入</label>
 				<div className="rp-actions">
-					<button type="button" className="rp-btn" onClick={onExport}>导出 JSON</button>
+					<Button onClick={onExport}>导出 JSON</Button>
 					<FilePickButton className="rp-btn" accept=".json,application/json" onChange={onImportFile}>导入 JSON</FilePickButton>
 				</div>
 				<p className="rp-hint-note">导出包含内容与标题的全部设置；导入时未提供的字段保留当前值。</p>

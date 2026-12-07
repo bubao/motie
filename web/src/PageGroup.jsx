@@ -9,7 +9,8 @@ import {
 	PAPER_TEXTURE_NAMES,
 	sanitizeHexColor
 } from './core/index.js';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
+import { Select } from './ui/Select.jsx';
 
 /* 常用纸张预设（mm）；自定义尺寸不匹配任何预设时 select 回退到 custom */
 const PAGE_PRESETS = [
@@ -45,25 +46,19 @@ export function PageGroup() {
 	}
 
 	return (
-		<Group title="纸张">
-			<div className="rp-field">
-				<label htmlFor="pagePreset">尺寸</label>
-				<select
-					id="pagePreset"
-					className="rp-input"
-					value={preset ? preset.key : 'custom'}
-					onChange={function (e) {
-						var hit = PAGE_PRESETS.filter(function (p) { return p.key === e.target.value; })[0];
-						if (hit) setPage({ width: hit.width, height: hit.height });
-					}}
-				>
-					{PAGE_PRESETS.map(function (p) {
-						return <option key={p.key} value={p.key}>{p.name}（{p.width} × {p.height}）</option>;
-					})}
-					{/* 仅状态指示：尺寸由下方数值框决定，不可点选（避免点了立刻回弹） */}
-					<option value="custom" disabled>自定义</option>
-				</select>
-			</div>
+		<Group title="纸张" variant="flat">
+			<Select
+				id="pagePreset"
+				label="尺寸"
+				value={preset ? preset.key : 'custom'}
+				options={PAGE_PRESETS.map(function (p) {
+					return { value: p.key, label: p.name + '（' + p.width + ' × ' + p.height + '）' };
+				}).concat([{ value: 'custom', label: '自定义', disabled: true }])}
+				onChange={function (v) {
+					var hit = PAGE_PRESETS.filter(function (p) { return p.key === v; })[0];
+					if (hit) setPage({ width: hit.width, height: hit.height });
+				}}
+			/>
 			<div className="rp-field">
 				<label>纸张底色</label>
 				<div className="rp-zg-colors">

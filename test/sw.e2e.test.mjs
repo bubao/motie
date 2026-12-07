@@ -314,7 +314,7 @@ if (!chromePath) {
 						return sleep(6000).then(function () { return pollRegistrations(send, 2000, function () { return true; }); });
 					}).then(function (state) {
 						/* 先证明真的进了 http 模式（顶栏无本地模式徽标），否则 count=0 毫无意义 */
-						return evaluate(send, '(function(){return {chip: !!document.querySelector(".rp-backend-chip")};})()')
+						return evaluate(send, '(function(){return {chip: !!document.querySelector(".rp-ui-backend-chip")};})()')
 							.then(function (ui) {
 								check('B 内核在线：进入 http 模式（无本地模式徽标）', ui.value && ui.value.chip === false,
 									'页面未进入 http 模式，本场景结论无效');

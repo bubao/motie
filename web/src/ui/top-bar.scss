@@ -1,0 +1,101 @@
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+/* 新 UI 层顶栏（.rp-ui 作用域内生效） */
+.rp-ui-topbar {
+	display: flex;
+	align-items: center;
+	gap: t.$space-3;
+	height: 56px;
+	padding: 0 t.$space-4;
+	background: var(--sheet);
+	border-bottom: 1px solid var(--line);
+	flex: 0 0 auto;
+}
+
+.rp-ui-brand {
+	display: flex;
+	align-items: center;
+	gap: t.$space-2;
+	min-width: 0;
+}
+
+.rp-ui-seal {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: t.$radius;
+	background: var(--cinnabar);
+	color: var(--on-accent);
+	font-family: var(--font-kai);
+	font-size: var(--fs-xl);
+	font-weight: 700;
+}
+
+.rp-ui-brand-name {
+	font-family: var(--font-kai);
+	font-size: var(--fs-xl);
+	font-weight: 700;
+	letter-spacing: .04em;
+}
+
+.rp-ui-brand-version {
+	font-size: var(--fs-sm);
+	color: var(--ink-faint);
+}
+
+.rp-ui-doc {
+	display: flex;
+	align-items: baseline;
+	gap: t.$space-2;
+	min-width: 0;
+	margin-left: t.$space-2;
+	padding-left: t.$space-3;
+	border-left: 1px solid var(--line);
+}
+
+.rp-ui-doc-name {
+	overflow: hidden;
+	color: var(--ink-soft);
+	font-size: var(--fs-md);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rp-ui-save-state {
+	color: var(--ink-faint);
+	font-size: var(--fs-xs);
+	white-space: nowrap;
+}
+
+.rp-ui-backend-chip {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: t.$space-1_5;
+	padding: 4px 8px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--ink-soft);
+	font-size: var(--fs-sm);
+	cursor: help;
+}
+
+/* 状态不只靠文字：本地模式配灰点标记 */
+.rp-ui-backend-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--ink-faint);
+}
+
+.rp-ui-actions {
+	display: flex;
+	align-items: center;
+	gap: t.$space-3;
+	margin-left: auto;
+}

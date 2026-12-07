@@ -1,0 +1,85 @@
+/* 常用版式字段（M3 T3.2） */
+@use '../../styles/tokens' as t;
+
+.rp-ui-layout-fields {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-3;
+	margin-top: t.$space-3;
+
+	.rp-ui-check {
+		display: flex;
+		align-items: center;
+		gap: t.$space-2;
+		font-size: var(--fs-md);
+		color: var(--ink);
+		cursor: pointer;
+	}
+
+	.rp-ui-layout-hint {
+		font-size: var(--fs-xs);
+		line-height: 1.5;
+		color: var(--ink-soft);
+		margin-top: 2px;
+	}
+
+	.rp-ui-layout-num {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+
+		label {
+			font-size: var(--fs-sm);
+			color: var(--ink-soft);
+		}
+	}
+
+	.rp-ui-num {
+		height: 28px;
+		width: 96px;
+		padding: 0 t.$space-1_5;
+		font-size: var(--fs-sm);
+		color: var(--ink);
+		background: var(--ui-subtle);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+
+		&:focus { outline: none; border-color: var(--cinnabar); }
+	}
+
+	.rp-ui-layout-seg {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: t.$space-2;
+	}
+
+	.rp-ui-layout-label {
+		font-size: var(--fs-sm);
+		color: var(--ink-soft);
+		min-width: 72px;
+	}
+
+	.rp-ui-layout-seg-btns {
+		display: inline-flex;
+		gap: t.$space-1;
+	}
+
+	.rp-ui-layout-seg-btn {
+		padding: 4px 12px;
+		font-size: var(--fs-sm);
+		background: var(--ui-subtle);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		color: var(--ink);
+		cursor: pointer;
+
+		&:hover { border-color: var(--ink-faint); }
+
+		&.is-active {
+			background: var(--ui-active-warm);
+			border-color: var(--cinnabar);
+			color: var(--cinnabar-deep);
+		}
+	}
+}

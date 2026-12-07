@@ -1,0 +1,225 @@
+/* 字帖库（M5 T5.1） */
+@use '../styles/tokens' as t;
+
+.rp-ui-library {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-2;
+}
+
+.rp-ui-lib-toolbar {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-2;
+	padding-bottom: t.$space-2;
+	border-bottom: 1px solid var(--line);
+}
+
+.rp-ui-lib-actions,
+.rp-ui-lib-search {
+	display: flex;
+	gap: t.$space-2;
+	align-items: center;
+}
+
+.rp-ui-lib-search input[type="text"] {
+	flex: 1 1 140px;
+	min-width: 0;
+	height: 28px;
+	padding: 0 8px;
+	font-size: var(--fs-md);
+	color: var(--ink);
+	background: var(--ui-subtle);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+
+	&:focus { outline: none; border-color: var(--cinnabar); }
+}
+
+.rp-ui-lib-hint {
+	font-size: var(--fs-xs);
+	line-height: 1.5;
+	color: var(--ink-soft);
+}
+
+/* 另存为浮层 */
+.rp-ui-lib-savebox {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: t.$space-2;
+	padding: t.$space-2;
+	background: var(--ui-subtle);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+
+	label {
+		font-size: var(--fs-sm);
+		color: var(--ink-soft);
+	}
+
+	input[type="text"] {
+		flex: 1 1 140px;
+		min-width: 0;
+		height: 28px;
+		padding: 0 8px;
+		font-size: var(--fs-md);
+		color: var(--ink);
+		background: var(--sheet);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+
+		&:focus { outline: none; border-color: var(--cinnabar); }
+	}
+}
+
+.rp-ui-lib-warn {
+	flex: 1 1 100%;
+	font-size: var(--fs-xs);
+	color: var(--cinnabar-deep);
+}
+
+.rp-ui-lib-savebtns {
+	display: flex;
+	gap: t.$space-1;
+}
+
+/* 空态 */
+.rp-ui-lib-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: t.$space-1;
+	padding: t.$space-4 t.$space-3;
+	text-align: center;
+	color: var(--ink-soft);
+	font-size: var(--fs-md);
+
+	strong { color: var(--ink); font-weight: 600; }
+}
+
+.rp-ui-lib-empty-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 48px;
+	margin-bottom: t.$space-1;
+	background: var(--ui-subtle);
+	border-radius: 50%;
+	color: var(--ink-faint);
+}
+
+.rp-ui-lib-empty-btns {
+	display: flex;
+	gap: t.$space-2;
+	margin-top: t.$space-2;
+}
+
+/* 列表 */
+.rp-ui-doc-list {
+	display: flex;
+	flex-direction: column;
+	gap: t.$space-1_5;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rp-ui-doc-item {
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--sheet);
+	transition: border-color .15s ease;
+
+	&:hover { border-color: var(--ink-faint); }
+}
+
+.rp-ui-doc-row {
+	display: flex;
+	align-items: stretch;
+	gap: t.$space-1;
+	padding: t.$space-1;
+}
+
+.rp-ui-doc-main {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+	padding: t.$space-1 t.$space-2;
+	border: 0;
+	border-radius: calc(var(--radius) - 2px);
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover:not(:disabled) { background: var(--ui-subtle); }
+}
+
+.rp-ui-doc-title {
+	display: flex;
+	align-items: baseline;
+	gap: t.$space-2;
+}
+
+.rp-ui-doc-name {
+	font-size: var(--fs-md);
+	font-weight: 600;
+	color: var(--ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rp-ui-doc-count {
+	font-size: var(--fs-xs);
+	color: var(--ink-soft);
+	flex-shrink: 0;
+}
+
+.rp-ui-doc-meta {
+	font-size: var(--fs-xs);
+	color: var(--ink-soft);
+}
+
+.rp-ui-doc-path {
+	font-size: var(--fs-xs);
+	color: var(--ink-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rp-ui-doc-busy {
+	display: inline-flex;
+	align-items: center;
+	gap: t.$space-1_5;
+	font-size: var(--fs-xs);
+	color: var(--ink-soft);
+}
+
+.rp-ui-doc-btns {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+}
+
+/* 重命名输入 / 删除确认行 */
+.rp-ui-doc-row input.rp-input { align-self: center; }
+
+.rp-ui-doc-confirm {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: t.$space-2;
+	padding: t.$space-2;
+}
+
+.rp-ui-doc-warn-text {
+	flex: 1 1 100%;
+	font-size: var(--fs-sm);
+	color: var(--cinnabar-deep);
+}

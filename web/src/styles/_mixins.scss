@@ -1,0 +1,10 @@
+/* 通用 mixin（M1 基建）：与现有实现保持同一口径，供新组件复用。 */
+
+/* 键盘焦点环：与 styles/main.scss 的统一规则一致（2px 朱砂外描边）。
+ * 容器 overflow:hidden 会裁掉外描边时传 -2px 改内描边（如分段控件）。 */
+@mixin focus-ring($offset: 2px) {
+	&:focus-visible {
+		outline: 2px solid var(--cinnabar);
+		outline-offset: $offset;
+	}
+}

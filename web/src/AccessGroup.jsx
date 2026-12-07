@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { readBackendPort, writeBackendPort, clearBackendPort, probeBackendPort, DEFAULT_BACKEND_PORT } from './ipc/client.ts';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
 import useBackendOnline from './useBackendOnline.js';
+import { Button } from './ui/Button.jsx';
 
 export function AccessGroup() {
 
@@ -36,7 +37,7 @@ export function AccessGroup() {
 	}
 
 	return (
-		<Group title="接入">
+		<Group title="接入" variant="flat">
 			<div className="rp-field">
 				<label htmlFor="backendPort">本机内核端口</label>
 				<input
@@ -48,9 +49,9 @@ export function AccessGroup() {
 				/>
 				{/* 动作钮独立一行三列等分：与输入框同行会因 flex:1 换行后宽度三档跳变 */}
 				<div className="rp-actions rp-actions-compact">
-					<button type="button" className="rp-btn" onClick={test}>测试连接</button>
-					<button type="button" className="rp-btn" onClick={save}>保存</button>
-					<button type="button" className="rp-btn" onClick={clear}>清除</button>
+					<Button onClick={test}>测试连接</Button>
+					<Button onClick={save}>保存</Button>
+					<Button onClick={clear}>清除</Button>
 				</div>
 				<p className="rp-hint-note">当前接入：{online ? '已连接桌面内核。' : '本地模式（未检测到内核，数据仅存本机浏览器）。'}</p>
 				<p className="rp-hint-note">手动固定的端口在启动探测中优先于默认端口（URL 的 ?port= 仍最优先）；改动了端口请刷新页面生效。</p>

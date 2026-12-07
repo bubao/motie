@@ -1,0 +1,76 @@
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+/* 按钮唯一真源（A1 收编）：基础规格沿用迁移前实际生效的旧规则（视觉零变化），
+ * 变体统一 BEM `--primary` / `--sm`；原 styles/main.scss 的 .rp-btn 家族已整体迁来，勿再回添。 */
+.rp-btn {
+	flex: 1;
+	min-width: 84px;
+	padding: t.$space-1_5 12px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--sheet);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--fs-md);
+	color: var(--ink);
+	transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .07s ease-out;
+	@include m.focus-ring;
+
+	&:hover:not(:disabled) {
+		border-color: var(--ink-faint);
+	}
+
+	&:not(:disabled):active {
+		transform: translateY(1px);
+	}
+
+	&:disabled {
+		opacity: .6;
+		cursor: not-allowed;
+	}
+}
+
+/* 主操作：朱砂实底白字（深色下由 css/_theme.scss 变量自动适配） */
+
+.rp-btn--primary {
+	border-color: var(--cinnabar);
+	background: var(--cinnabar);
+	color: var(--on-accent);
+}
+
+.rp-btn--primary:hover:not(:disabled) {
+	background: var(--cinnabar-deep);
+	border-color: var(--cinnabar-deep);
+}
+
+/* 紧凑档：行内编辑 / 二次确认等窄位场景 */
+.rp-btn--sm {
+	padding: 2px 8px;
+	font-size: var(--fs-xs);
+}
+
+/* 上下文覆写（随基础一同从 styles/main.scss 迁入） */
+.rp-actions-compact .rp-btn {
+	flex: 1 1 0%;
+	min-width: 0;
+	padding: t.$space-1_5 4px;
+	font-size: var(--fs-sm);
+}
+
+.rp-font-ops .rp-btn {
+	flex: 0 0 auto;
+	min-width: 56px;
+	padding: t.$space-1 t.$space-2;
+	font-size: var(--fs-sm);
+}
+
+/* 编辑态（改名 / 标签）：「输入 + 确定 + 取消」单行放下（239px 列宽） */
+.rp-font-ops:has(.rp-input) .rp-btn {
+	min-width: 44px;
+}
+
+/* 减少动态偏好：按钮过渡归零（随基础从 styles/main.scss 迁入） */
+@media (prefers-reduced-motion: reduce) {
+	.rp-btn { transition: none; }
+}

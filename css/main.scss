@@ -1,0 +1,5 @@
+/* 预览渲染层入口（原 css/main.css，2026-12 重设计 M1 拆分）：语义与顺序不变。
+ * 加载顺序契约：主题变量 → 字帖正文 → 打印规则；由 web/src/main.jsx 引用。 */
+@use 'theme';
+@use 'sheet';
+@use 'print';

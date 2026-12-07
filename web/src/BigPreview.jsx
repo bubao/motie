@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getPinyin, loadPinyin, Stroke, loadHanziWriter, FONT_WEIGHT_NUM } from './core/index.js';
 import { useFocusTrap } from './hooks/useFocusTrap.js';
+import { Button } from './ui/Button.jsx';
 
 /**
  * 单字放大预览 / 笔顺动画。
@@ -130,11 +131,9 @@ export function BigPreview({ char, onClose, strokeAnim, zg, isPy, bar, dx, dy, r
 					} : {})}
 				/>
 				<div className="overlay-actions">
-					<button type="button" className="rp-btn rp-btn-primary" onClick={play}
-					disabled={animating || strokeAnim === false}
-					title={strokeAnim === false ? '当前字暂无笔顺数据' : undefined}>
+					<Button onClick={play} disabled={animating || strokeAnim === false} title={strokeAnim === false ? '当前字暂无笔顺数据' : undefined} variant="primary">
 					{animating ? <><span className="rp-spinner" aria-hidden="true" />播放中…</> : '播放笔顺'}
-				</button>
+				</Button>
 				</div>
 			</div>
 		</div>

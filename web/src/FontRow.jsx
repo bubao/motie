@@ -1,5 +1,6 @@
 import React from 'react';
 import { OpIcon } from './OpIcon.jsx';
+import { Button } from './ui/Button.jsx';
 
 /* 本地字体列表单行（FontManager）：缩略图 / 名称 / 大小 / 标签 + 应用·重命名·标签·发布·启停·删除。
  * 标签编辑 / 重命名 / 删除确认三态由父级状态驱动（tagEditingId / renamingId / deletingId）。 */
@@ -62,8 +63,8 @@ export function FontRow({
 						else if (e.key === 'Escape') { e.preventDefault(); onCancelTag(); }
 						}}
 					/>
-					<button type="button" className="rp-btn" onClick={onCommitTag}>确定</button>
-					<button type="button" className="rp-btn" onClick={onCancelTag}>取消</button>
+					<Button onClick={onCommitTag}>确定</Button>
+					<Button onClick={onCancelTag}>取消</Button>
 				</span>
 			) : renaming ? (
 				<span className="rp-font-ops">
@@ -79,29 +80,22 @@ export function FontRow({
 						else if (e.key === 'Escape') { e.preventDefault(); onCancelRename(); }
 						}}
 					/>
-					<button type="button" className="rp-btn" onClick={onCommitRename}>确定</button>
-					<button type="button" className="rp-btn" onClick={onCancelRename}>取消</button>
+					<Button onClick={onCommitRename}>确定</Button>
+					<Button onClick={onCancelRename}>取消</Button>
 				</span>
 			) : deleting ? (
 				<div className="rp-confirm-bar" role="group" aria-label={'确认删除字体 ' + f.name}>
 					<span className="rp-confirm-text rp-docs-warn">删除字体「{f.name}」后不可恢复（二进制一并移除）。</span>
 					<div className="rp-confirm-actions">
-						<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" autoFocus disabled={busy}
-							onClick={onConfirmDelete}>确认删除</button>
-						<button type="button" className="rp-btn rp-btn-sm" disabled={busy}
-							onClick={onCancelDelete}>取消</button>
+						<Button autoFocus disabled={busy} onClick={onConfirmDelete} variant="primary" size="sm">确认删除</Button>
+						<Button disabled={busy} onClick={onCancelDelete} size="sm">取消</Button>
 					</div>
 				</div>
 			) : (
 				<span className="rp-font-ops">
-					<button
-						type="button"
-						className="rp-btn"
-						disabled={isActive || busy || f.disabled}
-						onClick={onApply}
-					>
+					<Button disabled={isActive || busy || f.disabled} onClick={onApply}>
 						{isActive ? '使用中' : '应用'}
-					</button>
+					</Button>
 						<button type="button" className="rp-icon-btn" aria-label={'重命名「' + f.name + '」'}
 							title={'重命名「' + f.name + '」'}
 							onClick={onStartRename}>

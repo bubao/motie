@@ -256,13 +256,15 @@ test('snapshotConfig / 预设：白名单快照、保存 / 加载 / 删除', fun
 
 /* ---------- 内容模型 ---------- */
 
-test('parse：换行成行、空行分页、非汉字忽略', function () {
+test('parse：换行成行、空行分页、混合字符逐字入格', function () {
 	var Z = loadCore();
 	var model = Z.ContentModel.parse('永红\n\nab永');
 	assert.deepStrictEqual(model.blocks.map(function (b) { return b.type; }), ['row', 'page', 'row']);
-	assert.strictEqual(model.total, 3);
+	/* 混排：字母与汉字同为可渲染格，均计入字数 */
+	assert.strictEqual(model.total, 5);
 	assert.deepStrictEqual(model.blocks[0].chars, ['永', '红']);
-	assert.deepStrictEqual(model.blocks[2].chars, ['永']);
+	assert.deepStrictEqual(model.blocks[2].chars, ['a', 'b', '永']);
+	assert.deepStrictEqual(model.blocks[2].kinds, ['text', 'text', 'han']);
 });
 
 test('parse：首尾空行忽略、连续空行合并', function () {
@@ -339,6 +341,21 @@ test('paginate：每行末尾补满空临格到整行格数', function () {
 	assert.deepStrictEqual(pages[0][1].map(function (c) { return c.char; }), ['四', '五', '']);
 });
 
+test('混排：kinds 从 parse 逐格透传到 paginate 单元格', function () {
+	var Z = loadCore();
+	var model = Z.ContentModel.parse('天1地2a', 'hanzi');
+	assert.deepStrictEqual(model.blocks[0].chars, ['天', '1', '地', '2', 'a']);
+	assert.deepStrictEqual(model.blocks[0].kinds, ['han', 'text', 'han', 'text', 'text']);
+	var pages = Z.ContentModel.paginate(model, 5, 9, 9);
+	assert.deepStrictEqual(pages[0][0].map(function (c) { return c.kind; }), ['han', 'text', 'han', 'text', 'text']);
+	/* 笔画名与汉字混排：剪影格 / 文本格各自携带 kind */
+	var st = Z.ContentModel.parse('横竖天', 'stroke');
+	assert.deepStrictEqual(st.blocks[0].kinds, ['stroke', 'stroke', 'han']);
+	/* 控笔序列：图案格 kind=control */
+	var ct = Z.ContentModel.paginate(Z.ContentModel.parse('12', 'control'), 2, 2, null, 'control');
+	assert.deepStrictEqual(ct[0][0].map(function (c) { return c.kind; }), ['control', 'control']);
+});
+
 test('hanStats：占位空格不计入重复字统计', function () {
 	var Z = loadCore();
 	assert.deepStrictEqual(Z.ContentModel.hanStats('天 天'), [{ char: '天', count: 2 }]);
@@ -365,17 +382,24 @@ test('hanStats：只计汉字、按次数降序、同次数按首现顺序', fun
 
 test('B0 字符集模式：number / pinyin / english 解析与替换', function () {
 	var Z = loadCore();
-	assert.deepStrictEqual(Z.ContentModel.parse('123abc456', 'number').blocks[0].chars, ['1', '2', '3', '4', '5', '6']);
+	/* number / pinyin 页签同样混排：数字、字母、汉字均可逐字入格 */
+	assert.deepStrictEqual(Z.ContentModel.parse('123abc456', 'number').blocks[0].chars, ['1', '2', '3', 'a', 'b', 'c', '4', '5', '6']);
 	var py = Z.ContentModel.parse('āáǎà', 'pinyin').blocks[0].chars;
 	assert.deepStrictEqual(py, ['ā', 'á', 'ǎ', 'à']);
 	var en = Z.ContentModel.parse('Hello World', 'english').blocks[0].chars;
 	assert.deepStrictEqual(en, ['H', 'e', 'l', 'l', 'o', '', 'W', 'o', 'r', 'l', 'd']);
 	assert.strictEqual(Z.ContentModel.isRenderable('5', 'number'), true);
-	assert.strictEqual(Z.ContentModel.isRenderable('a', 'number'), false);
+	assert.strictEqual(Z.ContentModel.isRenderable('a', 'number'), true);
+	assert.strictEqual(Z.ContentModel.isRenderable('永', 'number'), true);
 	assert.strictEqual(Z.ContentModel.isRenderable('ǚ', 'pinyin'), true);
 	assert.strictEqual(Z.ContentModel.isRenderable('永', 'hanzi'), true);
-	assert.strictEqual(Z.ContentModel.replaceCharAt('a1b2', 1, '9', 'number'), 'a1b9');
-	assert.strictEqual(Z.ContentModel.replaceCharAt('a1b2', 0, '永', 'number'), 'a1b2'); /* 非数字输入忽略 */
+	/* english / control 保留专用语义：仅字母 / 仅图形字符 */
+	assert.strictEqual(Z.ContentModel.isRenderable('a', 'english'), true);
+	assert.strictEqual(Z.ContentModel.isRenderable('永', 'english'), false);
+	assert.strictEqual(Z.ContentModel.isRenderable('永', 'control'), false);
+	assert.strictEqual(Z.ContentModel.replaceCharAt('1234', 1, '9', 'number'), '1934');
+	assert.strictEqual(Z.ContentModel.replaceCharAt('a1b2', 0, '永', 'number'), '永1b2'); /* 混排允许汉字 */
+	assert.strictEqual(Z.ContentModel.replaceCharAt('a1b2', 0, '@', 'number'), 'a1b2'); /* 未收录符号忽略 */
 	assert.deepStrictEqual(Z.ContentModel.charStats('1122', 'number'), [{ char: '1', count: 2 }, { char: '2', count: 2 }]);
 });
 
@@ -1171,7 +1195,7 @@ test('SheetLayout.compute：control 输出图案单元并套用模板', function
 	assert.strictEqual(layout.pages[0].lines[0].cells[0].role, 'model', 'normal 模板全范字');
 	var traceCfg = Object.assign({}, cfg, { Template: 'trace' });
 	var traceLayout = Z.SheetLayout.compute({ config: traceCfg });
-	assert.strictEqual(traceLayout.pages[0].lines[0].cells[0].role, 'trace', '整页描红');
+	assert.strictEqual(traceLayout.pages[0].lines[0].cells[0].role, 'trace', '逐字描红');
 	assert.strictEqual(
 		Z.ContentModel.estimatePages('', 80, 0, 0.12, null, null, 0, 'control'),
 		traceLayout.pages.length,
@@ -1307,9 +1331,10 @@ test('ContentModel：笔画解析（名称 / 单字别名 / 最长匹配 / 空�
 	assert.deepStrictEqual(r3.chars, ['dian', 'heng', 'shugou', 'ti', 'pie', 'duanpie', 'na']);
 	/* 「横折」整体命中横折（而非 横+折） */
 	assert.deepStrictEqual(Z.ContentModel.parse('横折', 'stroke').blocks[0].chars, ['hengzhe']);
-	/* 空格 = 空临格；未收录字符忽略 */
+	/* 空格 = 空临格；笔画页签也混排（字母 X 作为文本格） */
 	var r4 = Z.ContentModel.parse('横X竖 撇', 'stroke').blocks[0];
-	assert.deepStrictEqual(r4.chars, ['heng', 'shu', '', 'pie']);
+	assert.deepStrictEqual(r4.chars, ['heng', 'X', 'shu', '', 'pie']);
+	assert.deepStrictEqual(r4.kinds, ['stroke', 'text', 'stroke', 'blank', 'stroke']);
 	/* 标点附前笔；前一格为空时忽略 */
 	var r5 = Z.ContentModel.parse('横，竖', 'stroke').blocks[0];
 	assert.strictEqual(r5.marks[0], '，');

@@ -1,0 +1,26 @@
+@use '../styles/tokens' as t;
+
+/* 新 UI 层字段包装（.rp-ui 作用域内生效） */
+/* 字段间距唯一真源在基础层（styles/main.scss .rp-field{margin-bottom}）；
+ * 此处不重复定义，避免双源同属性冲突（A3 定案）。 */
+.rp-field {
+	display: block;
+
+	&:last-child {
+		margin-bottom: 0;
+	}
+
+	.rp-field-label {
+		display: block;
+		margin-bottom: t.$space-1;
+		font-size: var(--fs-md);
+		color: var(--ink);
+	}
+
+	.rp-field-hint {
+		margin: t.$space-1 0 0;
+		font-size: var(--fs-xs);
+		line-height: 1.5;
+		color: var(--ink-faint);
+	}
+}

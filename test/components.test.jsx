@@ -12,9 +12,33 @@ import { store, resetConfig, pushToast, dismissToast, setField, setContent, impo
 import { ToastHost } from '../web/src/ToastHost.jsx';
 import { Preview } from '../web/src/Preview.jsx';
 import { BigPreview } from '../web/src/BigPreview.jsx';
-import { Panel } from '../web/src/Panel.jsx';
 import { sharedClient } from '../web/src/ipc/client.ts';
 import { usePrint } from '../web/src/usePrint.js';
+/* M8 T8.1：被测面板全部指向新 UI 组件（旧 Panel 及其页面结构已删除） */
+import { ContentPanel } from '../web/src/ui/ContentPanel.jsx';
+import { OutputPanel } from '../web/src/ui/OutputPanel.jsx';
+import { LibraryPanel } from '../web/src/ui/LibraryPanel.jsx';
+import { SettingsDialog } from '../web/src/ui/SettingsDialog.jsx';
+import { MetaFields } from '../web/src/ui/MetaFields.jsx';
+import { GridPanel } from '../web/src/GridPanel.jsx';
+import { TextPanel } from '../web/src/TextPanel.jsx';
+import { PageGroup } from '../web/src/PageGroup.jsx';
+import { PresetGroup } from '../web/src/PresetGroup.jsx';
+import { FontManager } from '../web/src/FontManager.jsx';
+import { LayoutFields } from '../web/src/ui/style/LayoutFields.jsx';
+import { TemplateAdvanced } from '../web/src/ui/style/TemplateAdvanced.jsx';
+import { PracticeGallery } from '../web/src/ui/style/PracticeGallery.jsx';
+import { SourceSamples } from '../web/src/ui/content/SourceSamples.jsx';
+import App from '../web/src/App.jsx';
+
+/* 内容面板 textarea ref（插入类工具容忍空 ref）；rows/pages 仅用于统计展示 */
+var emptyRef = { current: null };
+function contentElement(extra) {
+	return React.createElement(ContentPanel, Object.assign({ contentRef: emptyRef, rows: 1, pages: 1 }, extra));
+}
+function renderContent(extra) {
+	return renderWithStore(contentElement(extra));
+}
 
 function renderWithStore(ui) {
 	return render(React.createElement(Provider, { store }, ui));
@@ -332,7 +356,7 @@ describe('Preview', function () {
 		/* normal：范字为 model */
 		expect(container.querySelectorAll('.hz-line.is-model').length).toBeGreaterThan(0);
 
-		/* 切到整页描红：范字变 trace */
+		/* 切到逐字描红：范字变 trace */
 		act(function () {
 			store.dispatch(setField({ key: 'Template', value: 'trace' }));
 		});
@@ -441,18 +465,16 @@ describe('Preview', function () {
 		expect(container.querySelector('.rp-page-no').textContent).not.toContain('得分');
 	});
 
-	it('输出页提供「显示得分栏」开关，联动配置', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+	it('元信息提供「显示得分栏」开关，联动配置', function () {
+		var rendered = renderWithStore(<MetaFields />);
 		var box = rendered.container.querySelector('#showScore');
 		expect(box).not.toBeNull();
 		fireEvent.click(box);
 		expect(store.getState().config.ShowScore).toBe(true);
 	});
 
-	it('落款（B4）：输出页开关 + 文本输入联动配置；留空不显示输入框', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+	it('落款（B4）：元信息开关 + 文本输入联动配置；留空不显示输入框', function () {
+		var rendered = renderWithStore(<MetaFields />);
 		var box = rendered.container.querySelector('#showSignature');
 		expect(box).not.toBeNull();
 		expect(rendered.container.querySelector('#signatureText')).toBeNull(); /* 未开启不显示输入 */
@@ -589,6 +611,46 @@ describe('Preview', function () {
 		expect(cell.getAttribute('aria-label')).toBe('编辑 永，双击或按空格放大查看');
 	});
 
+	it('混排内容按格判定：数字 / 字母格可编辑，剪影格不可编辑（P2）', function () {
+		vi.useFakeTimers();
+		var rendered = null;
+		try {
+			act(function () {
+				store.dispatch(switchMode('hanzi'));
+				store.dispatch(setContent('天1a'));
+			});
+			rendered = renderWithStore(<Preview pinyinReady={false} />);
+			/* 数字格可进入逐字编辑，且草稿不再被全局 Mode 过滤 */
+			var numCell = rendered.container.querySelector('.hz-line[data-key="0-0-1"]');
+			expect(numCell).toBeTruthy();
+			fireEvent.click(numCell);
+			act(function () { vi.advanceTimersByTime(220); });
+			var edit = document.querySelector('.hz-edit');
+			expect(edit).toBeTruthy();
+			fireEvent.change(edit, { target: { value: '9' } });
+			expect(document.querySelector('.hz-edit').value).toBe('9');
+		} finally {
+			if (rendered) rendered.unmount();
+		}
+		/* 控笔剪影格：单击 / 双击都不得进入编辑或放大预览 */
+		var r2 = null;
+		try {
+			act(function () {
+				store.dispatch(switchMode('control'));
+			});
+			r2 = renderWithStore(<Preview pinyinReady={false} />);
+			var shadow = r2.container.querySelector('.hz-line');
+			expect(shadow).toBeTruthy();
+			fireEvent.click(shadow);
+			fireEvent.doubleClick(shadow);
+			act(function () { vi.advanceTimersByTime(250); });
+			expect(document.querySelector('.hz-edit')).toBeNull();
+			expect(document.querySelector('.overlay.is-open')).toBeNull();
+		} finally {
+			if (r2) r2.unmount();
+		}
+	});
+
 	it('双击字格打开放大预览，并取消待定单击编辑（P3-18）', function () {
 		vi.useFakeTimers();
 		var rendered = null;
@@ -688,8 +750,7 @@ describe('Preview', function () {
 	});
 
 	it('字格页：格线粗细 / 样式控件存在并生效', function () {
-		var rendered = renderWithStore(<Panel />);
-		act(function () { rendered.container.querySelector('button[data-page="grid"]').click(); });
+		var rendered = renderWithStore(<GridPanel gridMm={20} />);
 		expect(document.getElementById('zgLineScale')).toBeTruthy();
 		var modes = Array.prototype.map.call(rendered.container.querySelectorAll('.rp-field .rp-tpl button'), function (b) { return b.textContent; });
 		expect(modes).toEqual(expect.arrayContaining(['实线', '虚线', '无框']));
@@ -704,8 +765,7 @@ describe('Preview', function () {
 	});
 
 	it('字格页：推荐搭配一键套用外观', function () {
-		var rendered = renderWithStore(<Panel />);
-		act(function () { rendered.container.querySelector('button[data-page="grid"]').click(); });
+		var rendered = renderWithStore(<GridPanel gridMm={20} />);
 		var chips = Array.prototype.map.call(rendered.container.querySelectorAll('.rp-scheme-btn'), function (b) { return b.textContent; });
 		expect(chips).toEqual(['低年级', '英语本', '毛笔隶书']);
 		act(function () { rendered.container.querySelectorAll('.rp-scheme-btn')[1].click(); });
@@ -716,8 +776,7 @@ describe('Preview', function () {
 	});
 
 	it('字格页：条件参数滑杆随格型出现并生效', function () {
-		var rendered = renderWithStore(<Panel />);
-		act(function () { rendered.container.querySelector('button[data-page="grid"]').click(); });
+		var rendered = renderWithStore(<GridPanel gridMm={20} />);
 		/* 默认「米字回字」→ 内框边距可见 */
 		expect(document.getElementById('zgInnerRatio')).toBeTruthy();
 		fireEvent.change(document.getElementById('zgInnerRatio'), { target: { value: '40' } });
@@ -739,8 +798,7 @@ describe('Preview', function () {
 	});
 
 	it('字格页：线端样式 / 点划线 / 细线锐利控件生效', function () {
-		var rendered = renderWithStore(<Panel />);
-		act(function () { rendered.container.querySelector('button[data-page="grid"]').click(); });
+		var rendered = renderWithStore(<GridPanel gridMm={20} />);
 		var tplTexts = Array.prototype.map.call(rendered.container.querySelectorAll('.rp-field .rp-tpl button'), function (b) { return b.textContent; });
 		expect(tplTexts).toEqual(expect.arrayContaining(['划线', '圆点', '点划线']));
 		expect(tplTexts).toEqual(expect.arrayContaining(['平头', '圆头', '方头']));
@@ -753,8 +811,7 @@ describe('Preview', function () {
 	});
 
 	it('字格页：恢复默认外观重置 grid 组', function () {
-		var rendered = renderWithStore(<Panel />);
-		act(function () { rendered.container.querySelector('button[data-page="grid"]').click(); });
+		var rendered = renderWithStore(<GridPanel gridMm={20} />);
 		act(function () {
 			store.dispatch(setField({ key: 'ZgType', value: '9' }));
 			store.dispatch(setField({ key: 'ZgColor', value: '3' }));
@@ -1072,9 +1129,13 @@ describe('字帖类型 tab（P0-1 / P1-3 / P2-6 / P2-7）', function () {
 	});
 
 	it('tab 无障碍：aria 关联 + roving tabindex；左右方向键切换并聚焦（P2-6）', function () {
-		var rendered = renderWithStore(<Panel />);
+		/* tabpanel 由外壳渲染，须挂 App 才能验 aria 关联 */
+		var rendered = renderWithStore(<App />);
 		var tabs = Array.prototype.slice.call(rendered.container.querySelectorAll('[role="tab"]'));
-		expect(tabs.length).toBe(Z.MODES.length);
+		/* P2：顶部只暴露语义入口（混合 / 英文 / 笔画 / 控笔），number / pinyin 不再占独立 tab */
+		expect(tabs.length).toBe(4);
+		var names = tabs.map(function (t) { return t.textContent; });
+		expect(names).toEqual(['混合', '英文', '笔画', '控笔']);
 		var current = tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0];
 		expect(current.tabIndex).toBe(0);
 		tabs.filter(function (t) { return t !== current; }).forEach(function (t) { expect(t.tabIndex).toBe(-1); });
@@ -1083,12 +1144,12 @@ describe('字帖类型 tab（P0-1 / P1-3 / P2-6 / P2-7）', function () {
 		expect(panel.id).toBe('zitie-tabpanel-' + store.getState().config.Mode);
 		expect(current.getAttribute('aria-controls')).toBe(panel.id);
 		expect(panel.getAttribute('aria-labelledby')).toBe(current.id);
-		/* ArrowRight：切换到笔画并聚焦目标 tab（roving tabindex 跟随） */
+		/* ArrowRight：切换到英文并聚焦目标 tab（roving tabindex 跟随） */
 		fireEvent.keyDown(rendered.container.querySelector('[role="tablist"]'), { key: 'ArrowRight' });
-		expect(store.getState().config.Mode).toBe('stroke');
-		var strokeTab = document.getElementById('zitie-tab-stroke');
-		expect(strokeTab.getAttribute('aria-selected')).toBe('true');
-		expect(document.activeElement).toBe(strokeTab);
+		expect(store.getState().config.Mode).toBe('english');
+		var engTab = document.getElementById('zitie-tab-english');
+		expect(engTab.getAttribute('aria-selected')).toBe('true');
+		expect(document.activeElement).toBe(engTab);
 		/* End / Home：跳到末个 / 首个 */
 		fireEvent.keyDown(rendered.container.querySelector('[role="tablist"]'), { key: 'End' });
 		expect(store.getState().config.Mode).toBe('control');
@@ -1098,57 +1159,24 @@ describe('字帖类型 tab（P0-1 / P1-3 / P2-6 / P2-7）', function () {
 
 	it('英文模式统计标题为「字母统计」（P2-7）', function () {
 		act(function () { store.dispatch(switchMode('english')); });
-		renderWithStore(<Panel />);
+		renderContent();
 		expect(screen.getByText(/字母统计/)).toBeTruthy();
 		expect(screen.queryByText(/重复字统计/)).toBeNull();
 	});
 });
 
 describe('Panel', function () {
-	/* rail 分类切换：默认「内容」页，其余控件需先切到对应分类页 */
-	function openPanelPage(name) {
-		fireEvent.click(screen.getByRole('button', { name: name }));
-	}
-
-	it('rail 点击切换分类面板', function () {
-		renderWithStore(<Panel />);
-		expect(screen.getByText(/换行分段，空行分页/)).toBeTruthy();
-		/* 内容工具默认折叠，展开后才可见 */
-		fireEvent.click(screen.getByText('内容工具'));
-		expect(screen.getByRole('button', { name: '插入空格' })).toBeTruthy();
-		openPanelPage('版式');
-		expect(screen.getAllByText(/每行 \d+ 格/).length).toBeGreaterThan(0);
-		openPanelPage('字格');
-		expect(screen.getByText('田字格')).toBeTruthy();
-		openPanelPage('更多');
-		expect(screen.getAllByText(/墨帖 v/).length).toBeGreaterThan(0);
-	});
-
-	/* 侧栏折叠（U3）：点折叠钮收起设置面板（shell 带 is-collapsed，CSS 隐藏 .rp-panel）；
-	 * 面板收起时点 rail 分类应自动展开，否则切了页也看不见内容 */
-	it('折叠钮收起面板，点 rail 分类自动展开', function () {
-		var view = renderWithStore(<Panel />);
-		function shell() { return view.container.querySelector('.rp-shell'); }
-		expect(shell().className.indexOf('is-collapsed')).toBe(-1);
-		fireEvent.click(view.container.querySelector('.rp-rail-fold'));
-		expect(shell().className.indexOf('is-collapsed')).toBeGreaterThan(-1);
-		/* 折叠态下点 rail 分类：先展开再切页 */
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
-		expect(shell().className.indexOf('is-collapsed')).toBe(-1);
-		expect(screen.getAllByText(/每行 \d+ 格/).length).toBeGreaterThan(0);
-	});
-
 	it('模板按钮写入 store（配置真源）', function () {
-		renderWithStore(<Panel />);
-		openPanelPage('版式');
-		fireEvent.click(screen.getByRole('button', { name: '整页描红' }));
+		renderWithStore(<PracticeGallery activeCols={8} />);
+		fireEvent.click(screen.getByRole('button', { name: /逐字描红/ }));
 		expect(store.getState().config.Template).toBe('trace');
-		expect(screen.getAllByText(/每行 \d+ 格/).length).toBeGreaterThan(0);
+		/* 选中态落在被点的卡片上 */
+		var card = document.querySelector('.rp-ui-practice-card.is-active');
+		expect(card && card.textContent.indexOf('逐字描红') >= 0).toBe(true);
 	});
 
 	it('边距输入写入 store（patch 必须用计算属性名）', function () {
-		renderWithStore(<Panel />);
-		openPanelPage('版式');
+		renderWithStore(<PageGroup />);
 		fireEvent.change(document.getElementById('margin-top'), { target: { value: '20' } });
 		expect(store.getState().config.Margin.top).toBe(20);
 		/* 只改被操作的那一项，其余键不受影响 */
@@ -1159,8 +1187,7 @@ describe('Panel', function () {
 	});
 
 	it('预设保存写入 localStorage', function () {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		openPanelPage('版式');
+		renderWithStore(<div><PresetGroup /><ToastHost /></div>);
 		var input = document.getElementById('presetName');
 		fireEvent.change(input, { target: { value: '硬笔' } });
 		fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -1169,9 +1196,8 @@ describe('Panel', function () {
 		expect(screen.getByText('已保存预设「硬笔」。')).toBeTruthy();
 	});
 
-	it('清空需二次确认，确认后可用 Ctrl+Z 撤销', function () {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(screen.getByText('内容工具'));
+	it('清空需二次确认，确认后可撤销', function () {
+		renderWithStore(<div>{contentElement()}<ToastHost /></div>);
 		fireEvent.change(document.getElementById('content'), { target: { value: '永红' } });
 		expect(store.getState().config.Content).toBe('永红');
 		/* 第一次点击仅进入确认态，内容不变 */
@@ -1180,14 +1206,13 @@ describe('Panel', function () {
 		fireEvent.click(screen.getByRole('button', { name: '确认清空' }));
 		expect(store.getState().config.Content).toBe('');
 		expect(screen.getByText(/已清空/)).toBeTruthy();
-		/* 撤销恢复清空前内容 */
-		fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+		/* 撤销恢复清空前内容（Ctrl+Z 全局监听在外壳，此处直接走 store） */
+		act(function () { undoContent(); });
 		expect(store.getState().config.Content).toBe('永红');
 	});
 
 	it('插入空白页：按版式行数追加独立一整页空临格，可撤销', function () {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(screen.getByText('内容工具'));
+		renderWithStore(<div>{contentElement()}<ToastHost /></div>);
 		function layoutOf() {
 			var c = store.getState().config;
 			return Z.SheetLayout.compute({
@@ -1202,8 +1227,8 @@ describe('Panel', function () {
 		expect(after.pages.length).toBe(before.pages.length + 1);
 		expect(after.pages[after.pages.length - 1].lines.length).toBe(after.rows);
 		expect(screen.getByText(/已新增一整页空临格/)).toBeTruthy();
-		/* 撤销恢复 */
-		fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+		/* 撤销恢复（全局 Ctrl+Z 在外壳，此处直接走 store） */
+		act(function () { undoContent(); });
 		expect(store.getState().config.Content).toBe('永');
 		/* 空内容：直接生成一整页 */
 		fireEvent.change(document.getElementById('content'), { target: { value: '' } });
@@ -1214,8 +1239,7 @@ describe('Panel', function () {
 	});
 
 	it('预览字样：输入即预览（大字样式），不再重复只读预览', function () {
-		renderWithStore(<Panel />);
-		openPanelPage('文字');
+		renderWithStore(<FontManager />);
 		var input = document.getElementById('previewText');
 		expect(input).toBeTruthy();
 		expect(input.placeholder).toBe('天地玄黄，宇宙洪荒');
@@ -1228,8 +1252,7 @@ describe('Panel', function () {
 	});
 
 	it('本地字体：导入 → 列表渲染 → 应用写 FontSource', async function () {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		openPanelPage('文字');
+		renderWithStore(<div><FontManager /><ToastHost /></div>);
 		var input = document.querySelector('input[type="file"][accept*="ttf"]');
 		expect(input).toBeTruthy();
 		fireEvent.change(input, {
@@ -1246,8 +1269,7 @@ describe('Panel', function () {
 	});
 
 	it('本地字体：重命名 / 停用恢复默认 / 删除', async function () {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		openPanelPage('文字');
+		renderWithStore(<div><FontManager /><ToastHost /></div>);
 		var input = document.querySelector('input[type="file"][accept*="ttf"]');
 		fireEvent.change(input, {
 			target: { files: [new File([new Uint8Array([1])], 'kaiti.ttf', { type: 'font/ttf' })] }
@@ -1281,8 +1303,7 @@ describe('Panel', function () {
 	it('网络字体：地址有效则应用并提示成功', async function () {
 		var loadMock = vi.fn(function () { return Promise.resolve([{}]); });
 		Object.defineProperty(document, 'fonts', { value: { load: loadMock, add: function () {}, delete: function () {} }, configurable: true });
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		openPanelPage('文字');
+		renderWithStore(<div><FontManager /><ToastHost /></div>);
 		fireEvent.change(document.getElementById('fontURL'), { target: { value: 'font/1.ttf' } });
 		fireEvent.click(screen.getByRole('button', { name: '应用字体' }));
 		await waitFor(function () { expect(loadMock).toHaveBeenCalled(); });
@@ -1296,8 +1317,7 @@ describe('Panel', function () {
 	it('网络字体：加载失败则回退并提示失败', async function () {
 		var loadMock = vi.fn(function () { return Promise.reject(new Error('NetworkError')); });
 		Object.defineProperty(document, 'fonts', { value: { load: loadMock, add: function () {}, delete: function () {} }, configurable: true });
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		openPanelPage('文字');
+		renderWithStore(<div><FontManager /><ToastHost /></div>);
 		fireEvent.change(document.getElementById('fontURL'), { target: { value: 'font/1.ttf' } });
 		fireEvent.click(screen.getByRole('button', { name: '应用字体' }));
 		await waitFor(function () { expect(loadMock).toHaveBeenCalled(); });
@@ -1312,8 +1332,7 @@ describe('Panel', function () {
 		});
 		vi.stubGlobal('fetch', fetchMock);
 		try {
-			renderWithStore(<div><Panel /><ToastHost /></div>);
-			openPanelPage('文字');
+			renderWithStore(<div><FontManager /><ToastHost /></div>);
 			var input = document.querySelector('input[type="file"][accept*="ttf"]');
 			fireEvent.change(input, {
 				target: { files: [new File([new Uint8Array([1, 2, 3])], 'kaiti.ttf', { type: 'font/ttf' })] }
@@ -1339,8 +1358,7 @@ describe('Panel', function () {
 		var fetchMock = vi.fn(function () { return Promise.resolve({ ok: false, status: 413 }); });
 		vi.stubGlobal('fetch', fetchMock);
 		try {
-			renderWithStore(<div><Panel /><ToastHost /></div>);
-			openPanelPage('文字');
+			renderWithStore(<div><FontManager /><ToastHost /></div>);
 			var input = document.querySelector('input[type="file"][accept*="ttf"]');
 			fireEvent.change(input, {
 				target: { files: [new File([new Uint8Array([1])], 'kaiti.ttf', { type: 'font/ttf' })] }
@@ -1360,8 +1378,7 @@ describe('Panel', function () {
 		var orig = Z.FontStore.available;
 		Z.FontStore.available = function () { return false; };
 		try {
-			renderWithStore(<Panel />);
-			openPanelPage('文字');
+			renderWithStore(<FontManager />);
 			expect(screen.getByText(/不支持本地字体存储/)).toBeTruthy();
 			expect(document.querySelector('input[type="file"][accept*="ttf"]')).toBeNull();
 		} finally {
@@ -1396,34 +1413,32 @@ describe('Panel', function () {
 
 	it('输出页打印按钮调用 onPrint（P3-15）', function () {
 		var fn = vi.fn();
-		renderWithStore(<Panel onPrint={fn} />);
-		openPanelPage('输出');
+		renderWithStore(<OutputPanel onPrint={fn} />);
 		fireEvent.click(screen.getByRole('button', { name: '打印' }));
 		expect(fn).toHaveBeenCalledTimes(1);
 	});
 
 	it('输出页：PDF 生成中导出按钮显示 spinner、打印同步禁用', function () {
-		renderWithStore(<Panel pdfBusy={true} onExportPdf={vi.fn()} onPrint={vi.fn()} />);
-		openPanelPage('输出');
+		renderWithStore(<OutputPanel pdfBusy={true} onExportPdf={vi.fn()} onPrint={vi.fn()} />);
 		expect(screen.getByRole('button', { name: /正在生成 PDF/ }).disabled).toBe(true);
 		expect(document.querySelector('.rp-spinner')).toBeTruthy();
 		expect(screen.getByRole('button', { name: '打印' }).disabled).toBe(true);
 	});
 
 	it('内容输入框带开始指引 placeholder', function () {
-		renderWithStore(<Panel />);
+		renderContent();
 		expect(document.getElementById('content').getAttribute('placeholder')).toContain('空行分页');
 	});
 
 	it('滑杆 label 与 id 关联：点击文字可聚焦（P0-3）', function () {
-		renderWithStore(<Panel />);
-		openPanelPage('版式');
-		var rowGap = screen.getByLabelText('行距（相对格子高）');
-		var traceCount = screen.getByLabelText('描红范字数（一字三描红）');
-		openPanelPage('字格');
-		var gridSize = screen.getByLabelText('格子大小');
-		openPanelPage('文字');
-		var inkAlpha = screen.getByLabelText('深浅');
+		var layout = renderWithStore(<LayoutFields activeCols={8} colsMax={12} colsValue={8} isRepeat={false} gapMm={2.7} />).container;
+		var rowGap = layout.querySelector('#rowGap');
+		var adv = renderWithStore(<TemplateAdvanced />).container;
+		var traceCount = adv.querySelector('#traceCount');
+		var grid = renderWithStore(<GridPanel gridMm={20} />).container;
+		var gridSize = grid.querySelector('#gridSize');
+		var text = renderWithStore(<TextPanel />).container;
+		var inkAlpha = text.querySelector('#inkAlpha');
 		[rowGap, traceCount, gridSize, inkAlpha].forEach(function (el) {
 			expect(el.tagName).toBe('INPUT');
 			expect(el.type).toBe('range');
@@ -1431,8 +1446,8 @@ describe('Panel', function () {
 	});
 
 	it('控笔面板：全部纯图形图案按钮 + 练习行数上限 200（P：控笔扩充）', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('tab', { name: '控笔' }));
+		act(function () { store.dispatch(switchMode('control')); });
+		renderContent();
 		var btns = document.querySelectorAll('.rp-pattern-btn');
 		expect(btns.length).toBe(Z.CONTROL_PATTERN_KEYS.length);
 		var names = [];
@@ -1453,6 +1468,9 @@ describe('Panel', function () {
 		fireEvent.click(square);
 		expect(store.getState().config.ControlPattern).toBe('square');
 		expect(square.className).toContain('is-active');
+		/* 点击图案同时把图形字符插入「图形序列」内容（修复：点了没录入内容） */
+		expect(store.getState().config.Content).toContain('G');
+		expect(document.getElementById('controlSeq').value).toContain('G');
 		/* 练习行数输入 max=200，超限夹取到 200 */
 		var rows = document.getElementById('controlRows');
 		expect(rows.max).toBe('200');
@@ -1501,67 +1519,62 @@ describe('窄屏抽屉（P1-4）', function () {
 	afterEach(function () { mqState.matches = false; });
 
 	it('默认收起，点 rail 分类打开', function () {
-		var rendered = renderWithStore(<Panel />);
-		var panel = rendered.container.querySelector('.rp-panel');
+		var rendered = renderWithStore(<App />);
+		var panel = rendered.container.querySelector('.rp-ui-panel');
 		expect(panel.className).not.toContain('is-open');
-		fireEvent.click(rendered.container.querySelector('[data-page="layout"]'));
-		expect(rendered.container.querySelector('.rp-panel').className).toContain('is-open');
-		/* 抽屉打开时旧面板对读屏隐藏由 aria-hidden 控制 */
-		expect(panel.getAttribute('aria-hidden')).toBeNull();
+		fireEvent.click(rendered.container.querySelector('[data-page="style"]'));
+		expect(rendered.container.querySelector('.rp-ui-panel').className).toContain('is-open');
 	});
 
 	it('点遮罩关闭抽屉（U2：遮罩只盖预览区，不拦 rail / 顶栏）', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="layout"]'));
-		expect(rendered.container.querySelector('.rp-panel').className).toContain('is-open');
+		var rendered = renderWithStore(<App />);
+		fireEvent.click(rendered.container.querySelector('[data-page="style"]'));
+		expect(rendered.container.querySelector('.rp-ui-panel').className).toContain('is-open');
 		fireEvent.click(rendered.container.querySelector('.rp-panel-scrim'));
-		expect(rendered.container.querySelector('.rp-panel').className).not.toContain('is-open');
+		expect(rendered.container.querySelector('.rp-ui-panel').className).not.toContain('is-open');
 	});
 
 	it('抽屉打开时切换分类保持展开（U2：rail 常驻可点）', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="layout"]'));
-		fireEvent.click(rendered.container.querySelector('[data-page="grid"]'));
-		var panel = rendered.container.querySelector('.rp-panel');
+		var rendered = renderWithStore(<App />);
+		fireEvent.click(rendered.container.querySelector('[data-page="style"]'));
+		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+		var panel = rendered.container.querySelector('.rp-ui-panel');
 		expect(panel.className).toContain('is-open');
-		expect(panel.querySelector('.rp-page-head h2').textContent).toBe('字格');
+		expect(panel.querySelector('.rp-ui-panel-title').textContent).toBe('输出');
 	});
 
 	it('Esc 关闭抽屉并返还焦点到触发按钮', function () {
-		var rendered = renderWithStore(<Panel />);
-		var btn = rendered.container.querySelector('[data-page="grid"]');
+		var rendered = renderWithStore(<App />);
+		var btn = rendered.container.querySelector('[data-page="library"]');
 		fireEvent.click(btn);
-		expect(rendered.container.querySelector('.rp-panel').className).toContain('is-open');
+		expect(rendered.container.querySelector('.rp-ui-panel').className).toContain('is-open');
 		fireEvent.keyDown(document, { key: 'Escape' });
-		expect(rendered.container.querySelector('.rp-panel').className).not.toContain('is-open');
+		expect(rendered.container.querySelector('.rp-ui-panel').className).not.toContain('is-open');
 		expect(document.activeElement).toBe(btn);
-		expect(rendered.container.querySelector('.rp-panel').getAttribute('aria-hidden')).toBe('true');
 	});
 
 	it('宽屏（matchMedia=false）不受抽屉状态影响', function () {
 		mqState.matches = false;
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="layout"]'));
-		expect(rendered.container.querySelector('.rp-panel').className).not.toContain('is-open');
-		expect(rendered.container.querySelector('.rp-panel').getAttribute('aria-hidden')).toBeNull();
+		var rendered = renderWithStore(<App />);
+		fireEvent.click(rendered.container.querySelector('[data-page="style"]'));
+		expect(rendered.container.querySelector('.rp-ui-panel').className).not.toContain('is-open');
 	});
 
 	it('断点由窄变宽时自动收起抽屉（P3-18）', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="layout"]'));
-		expect(rendered.container.querySelector('.rp-panel').className).toContain('is-open');
+		var rendered = renderWithStore(<App />);
+		fireEvent.click(rendered.container.querySelector('[data-page="style"]'));
+		expect(rendered.container.querySelector('.rp-ui-panel').className).toContain('is-open');
 		act(function () {
 			mqState.matches = false;
 			mqState.listeners.forEach(function (fn) { fn({ matches: false }); });
 		});
-		expect(rendered.container.querySelector('.rp-panel').className).not.toContain('is-open');
+		expect(rendered.container.querySelector('.rp-ui-panel').className).not.toContain('is-open');
 	});
 });
 
 describe('资源来源（P2-9）', function () {
-	it('更多页：状态行存在且有文本；可切换 CDN / 本地 vendor', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('.rp-rail-more'));
+	it('设置：状态行存在且有文本；可切换 CDN / 本地 vendor', function () {
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
 		var status = document.getElementById('assetStatus');
 		expect(status).toBeTruthy();
 		expect(status.textContent.length).toBeGreaterThan(0);
@@ -1578,8 +1591,7 @@ describe('资源来源（P2-9）', function () {
 
 describe('预设范围（P2-8）', function () {
 	it('保存预设只含版式白名单：不含字体 / 主题 / 资源 / 内容 / 标题', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<PresetGroup />);
 		fireEvent.change(document.getElementById('presetName'), { target: { value: '硬笔' } });
 		fireEvent.click(screen.getByRole('button', { name: '保存' }));
 		var snap = JSON.parse(window.localStorage.getItem('zitie.presets'))['硬笔'];
@@ -1594,8 +1606,7 @@ describe('预设范围（P2-8）', function () {
 	it('加载预设不改动字体来源与主题', function () {
 		store.dispatch(setField({ key: 'Theme', value: 'dark' }));
 		store.dispatch(setFontSource({ type: 'url', url: 'https://example.com/x.ttf' }));
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<PresetGroup />);
 		fireEvent.change(document.getElementById('presetName'), { target: { value: '硬笔' } });
 		fireEvent.click(screen.getByRole('button', { name: '保存' }));
 		/* 保存后改模板，再加载预设应回到快照值，但字体 / 主题不受影响 */
@@ -1607,8 +1618,7 @@ describe('预设范围（P2-8）', function () {
 	});
 
 	it('改名：重命名预设并保持键顺序；重名不覆盖', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<PresetGroup />);
 		function save(name) {
 			fireEvent.change(document.getElementById('presetName'), { target: { value: name } });
 			fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -1635,8 +1645,7 @@ describe('预设范围（P2-8）', function () {
 
 describe('无障碍（P2-10）', function () {
 	it('字格色板有可访问名与按下态，取色器可单独调色', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '字格' }));
+		renderWithStore(<GridPanel gridMm={20} />);
 		/* 内部线 / 外框两行色板：aria-label 带行前缀 */
 		var green = screen.getByRole('button', { name: '内部线预设色 绿色' });
 		expect(green.getAttribute('aria-pressed')).toBe('true');
@@ -1654,8 +1663,7 @@ describe('无障碍（P2-10）', function () {
 	});
 
 	it('字格页：格线组控件（内外线型 / 粗细 / 虚线）存在并生效', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '字格' }));
+		renderWithStore(<GridPanel gridMm={20} />);
 		/* 内部线样式切换 → 田字格缩略图不再含 dasharray */
 		var innerSolid = screen.getAllByRole('button', { name: '实线' })[1]; /* 第 1 个 = 外框样式 */
 		fireEvent.click(innerSolid);
@@ -1670,13 +1678,28 @@ describe('无障碍（P2-10）', function () {
 });
 
 describe('信息架构（P2-7）', function () {
+	function outputElement(extra) {
+		return React.createElement(OutputPanel, Object.assign({
+			pdfBusy: false,
+			pdfProgress: null,
+			onExportPdf: vi.fn(),
+			pngBusy: false,
+			pngProgress: null,
+			onExportPng: vi.fn(),
+			onPrint: vi.fn(),
+			printRangeValue: '',
+			onPrintRangeChange: vi.fn(),
+			onShareLink: vi.fn(),
+			onShareQr: vi.fn()
+		}, extra));
+	}
+
 	it('输出页含导出 PDF / 打印，导出回调生效', function () {
 		/* 接入模式读 ui.backend（U6）：在线时导出可用；本地模式入口置灰 */
 		act(function () { store.dispatch(setBackendMode('http')); });
 		try {
 			var onExport = vi.fn();
-			renderWithStore(<Panel onExportPdf={onExport} pdfBusy={false} />);
-			fireEvent.click(screen.getByRole('button', { name: '输出' }));
+			renderWithStore(outputElement({ onExportPdf: onExport }));
 			fireEvent.click(screen.getByRole('button', { name: '导出 PDF' }));
 			expect(onExport).toHaveBeenCalledTimes(1);
 			expect(screen.getByRole('button', { name: '打印' })).toBeTruthy();
@@ -1687,32 +1710,22 @@ describe('信息架构（P2-7）', function () {
 
 	it('非桌面环境导出 PDF 入口置灰并有提示', function () {
 		act(function () { store.dispatch(setBackendMode('mock')); });
-		renderWithStore(<Panel onExportPdf={vi.fn()} pdfBusy={false} />);
-		fireEvent.click(screen.getByRole('button', { name: '输出' }));
+		renderWithStore(outputElement({}));
 		var btn = screen.getByRole('button', { name: '导出 PDF' });
 		expect(btn.disabled).toBe(true);
 		expect(btn.getAttribute('title')).toContain('需连接桌面内核');
 	});
 
 	it('生成中导出按钮禁用', function () {
-		renderWithStore(<Panel onExportPdf={vi.fn()} pdfBusy={true} />);
-		fireEvent.click(screen.getByRole('button', { name: '输出' }));
+		renderWithStore(outputElement({ pdfBusy: true }));
 		expect(screen.getByRole('button', { name: '正在生成 PDF…' }).disabled).toBe(true);
 	});
 
 	it('示例库（A1）：搜索 / 分类筛选 / 点击套用 / 空态', function () {
 		try { window.localStorage.removeItem(Z.SAMPLE_FAVS_KEY); } catch (e) { /* 忽略 */ }
-		renderWithStore(<Panel />);
-		var foldOf = function () {
-			return Array.prototype.filter.call(
-				document.querySelectorAll('.rp-fold'),
-				function (f) { return f.querySelector('summary').textContent.indexOf('示例库') !== -1; }
-			)[0];
-		};
-		var fold = foldOf();
-		expect(fold).toBeTruthy();
+		renderWithStore(<SourceSamples />);
 		var search = document.getElementById('sampleSearch');
-		var list = fold.querySelector('.rp-sample-list');
+		var list = document.querySelector('.rp-sample-list');
 		var total = list.querySelectorAll('.rp-sample-item').length;
 		expect(total).toBeGreaterThan(0);
 
@@ -1728,7 +1741,7 @@ describe('信息架构（P2-7）', function () {
 		expect(list.querySelectorAll('.rp-sample-item').length).toBe(total);
 
 		/* 分类 chips：选「词语」后只剩词语类，切回「全部」恢复 */
-		var catBtn = Array.prototype.filter.call(fold.querySelectorAll('.rp-sample-cat'), function (b) {
+		var catBtn = Array.prototype.filter.call(document.querySelectorAll('.rp-sample-cat'), function (b) {
 			return b.textContent === '词语';
 		})[0];
 		expect(catBtn).toBeTruthy();
@@ -1739,7 +1752,7 @@ describe('信息架构（P2-7）', function () {
 		Array.prototype.forEach.call(words, function (item) {
 			expect(item.querySelector('.rp-sample-name').textContent).toMatch(/词语/);
 		});
-		fireEvent.click(Array.prototype.filter.call(fold.querySelectorAll('.rp-sample-cat'), function (b) {
+		fireEvent.click(Array.prototype.filter.call(document.querySelectorAll('.rp-sample-cat'), function (b) {
 			return b.textContent === '全部';
 		})[0]);
 		expect(list.querySelectorAll('.rp-sample-item').length).toBe(total);
@@ -1751,27 +1764,21 @@ describe('信息架构（P2-7）', function () {
 
 		/* 空态提示 */
 		fireEvent.change(search, { target: { value: '不存在的关键词xyz' } });
-		expect(fold.textContent).toContain('没有匹配');
+		expect(document.body.textContent).toContain('没有匹配');
 	});
 
 	it('示例库（A1）：收藏写入本地并置顶，可取消', function () {
 		try { window.localStorage.removeItem(Z.SAMPLE_FAVS_KEY); } catch (e) { /* 忽略 */ }
-		var rendered = renderWithStore(<Panel />);
-		var foldOf = function () {
-			return Array.prototype.filter.call(
-				document.querySelectorAll('.rp-fold'),
-				function (f) { return f.querySelector('summary').textContent.indexOf('示例库') !== -1; }
-			)[0];
-		};
-		var list = foldOf().querySelector('.rp-sample-list');
+		var rendered = renderWithStore(<SourceSamples />);
+		var list = document.querySelector('.rp-sample-list');
 		var secondName = list.querySelectorAll('.rp-sample-name')[1].textContent;
 		fireEvent.click(list.querySelectorAll('.rp-sample-star')[1]);
 		expect(JSON.parse(window.localStorage.getItem(Z.SAMPLE_FAVS_KEY))).toEqual([secondName]);
 
 		/* 重新挂载读回本地收藏，收藏项置顶 */
 		rendered.unmount();
-		renderWithStore(<Panel />);
-		var list2 = foldOf().querySelector('.rp-sample-list');
+		renderWithStore(<SourceSamples />);
+		var list2 = document.querySelector('.rp-sample-list');
 		expect(list2.querySelector('.rp-sample-name').textContent).toBe(secondName);
 		expect(list2.querySelector('.rp-sample-star').getAttribute('aria-pressed')).toBe('true');
 
@@ -1781,18 +1788,17 @@ describe('信息架构（P2-7）', function () {
 		try { window.localStorage.removeItem(Z.SAMPLE_FAVS_KEY); } catch (e) { /* 忽略 */ }
 	});
 
-	it('更多页首屏为设置导入导出', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '更多' }));
-		var page = document.querySelector('.rp-panel-page');
-		expect(page.firstElementChild.textContent).toContain('设置');
+	it('设置对话框首屏为设置导入导出', function () {
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
+		var body = document.querySelector('.rp-ui-settings-body');
+		expect(body.firstElementChild.textContent).toContain('设置');
 	});
 });
 
 describe('笔画模式', function () {
 	it('切到笔画 tab：笔画库 17 个按钮，点击把笔画名插入内容', function () {
 		act(function () { store.dispatch(switchMode('stroke')); });
-		var rendered = renderWithStore(<Panel />);
+		var rendered = renderContent();
 		var btns = rendered.container.querySelectorAll('.rp-pattern-btn.has-name');
 		expect(btns.length).toBe(Z.STROKE_LIBRARY.length);
 		act(function () { store.dispatch(setContent('竖')); });
@@ -1803,7 +1809,7 @@ describe('笔画模式', function () {
 
 	it('快捷形态 chips 全局常驻（含跨模式项），当前形态高亮', function () {
 		act(function () { store.dispatch(switchMode('hanzi')); });
-		var rendered = renderWithStore(<Panel />);
+		var rendered = renderContent();
 		var chips = rendered.container.querySelectorAll('.rp-scheme-btn');
 		expect(chips.length).toBe(Z.CONTENT_FORMS.length);
 		expect(Array.prototype.some.call(chips, function (c) { return c.textContent === '笔画入门'; })).toBe(true);
@@ -1811,7 +1817,7 @@ describe('笔画模式', function () {
 
 	it('套用「笔画入门」一次切换 Mode + 版式，单步撤销', function () {
 		act(function () { store.dispatch(switchMode('hanzi')); });
-		renderWithStore(<Panel />);
+		renderContent();
 		fireEvent.click(screen.getByRole('button', { name: '笔画入门' }));
 		expect(store.getState().config.Mode).toBe('stroke');
 		expect(store.getState().config.Template).toBe('lead');
@@ -1821,6 +1827,15 @@ describe('笔画模式', function () {
 		/* 单步撤销：回到套用前（汉字） */
 		expect(undoContent()).toBe(true);
 		expect(store.getState().config.Mode).toBe('hanzi');
+	});
+
+	it('套用「英文单词」：超集形态命中时，子集「英文字母」不再同时高亮', function () {
+		act(function () { store.dispatch(switchMode('english')); });
+		renderContent();
+		fireEvent.click(screen.getByRole('button', { name: '英文单词' }));
+		var actives = Array.prototype.map.call(document.querySelectorAll('.rp-scheme-btn.is-active'), function (b) { return b.textContent; });
+		expect(actives).toEqual(['英文单词']);
+		expect(store.getState().config.CharScale).toBe(0.85);
 	});
 
 	it('applyFields：未知字段丢弃，白名单字段批量生效', function () {
@@ -1843,6 +1858,24 @@ describe('笔画模式', function () {
 		fireEvent.click(cell);
 		expect(rendered.container.querySelector('.hz-edit')).toBeNull();
 	});
+
+	it('英文词行渲染：数组映射的字母 span 带 key，不触发列表警告', function () {
+		act(function () {
+			store.dispatch(switchMode('english'));
+			store.dispatch(setContent('aAbBcCaa'));
+		});
+		var errors = [];
+		var orig = console.error;
+		console.error = function () { errors.push(Array.prototype.join.call(arguments, ' ')); };
+		var rendered;
+		try {
+			rendered = renderWithStore(<Preview pinyinReady={false} />);
+		} finally {
+			console.error = orig;
+		}
+		expect(rendered.container.querySelectorAll('.eng-word').length).toBeGreaterThan(0);
+		expect(errors.some(function (m) { return /unique "key"/.test(m); })).toBe(false);
+	});
 });
 
 describe('分享链接（doc/next-features-todo.md · A1 / D4）', function () {
@@ -1856,8 +1889,8 @@ describe('分享链接（doc/next-features-todo.md · A1 / D4）', function () {
 			value: { writeText: writeText }, configurable: true
 		});
 		act(function () { store.dispatch(setContent('天地玄黄')); });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+		renderWithStore(<App />);
+		fireEvent.click(document.querySelector('[data-page="output"]'));
 		fireEvent.click(screen.getByRole('button', { name: '分享链接' }));
 		await waitFor(function () { expect(writeText).toHaveBeenCalled(); });
 		var url = String(writeText.mock.calls[0][0]);
@@ -1874,20 +1907,72 @@ describe('分享链接（doc/next-features-todo.md · A1 / D4）', function () {
 			value: { writeText: writeText }, configurable: true
 		});
 		act(function () { store.dispatch(setContent('永'.repeat(5000))); });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+		renderWithStore(<App />);
+		fireEvent.click(document.querySelector('[data-page="output"]'));
 		fireEvent.click(screen.getByRole('button', { name: '分享链接' }));
 		await waitFor(function () { expect(store.getState().ui.toasts.length).toBeGreaterThan(0); });
 		expect(writeText).not.toHaveBeenCalled();
 		expect(store.getState().ui.toasts.some(function (t) { return t.text.indexOf('导出 JSON') >= 0; })).toBe(true);
+	});
+
+	it('分享往返保留 number / pinyin 模式的版式与内容（P2：无独立 tab 的模式）', function () {
+		/* 发送方：数字模式（由快捷形态 / 备份恢复进入，顶部无其 tab） */
+		act(function () {
+			store.dispatch(switchMode('number'));
+			store.dispatch(setContent('12345'));
+		});
+		var res = Z.encodeShare(store.getState().config);
+		expect(res.ok).toBe(true);
+		if (!res.ok) return;
+		var fields = Z.decodeShare(res.url.slice(res.url.indexOf('#')));
+		expect(fields.Mode).toBe('number');
+		expect(fields.Content).toBe('12345');
+		expect(fields.ZgType).toBe('7'); /* MODE_ZG.number 推荐字格随快照带走 */
+		/* 收件人：套用后模式 / 内容 / 字格保持 */
+		act(function () { store.dispatch(applyFields({ fields: fields })); });
+		expect(store.getState().config.Mode).toBe('number');
+		expect(store.getState().config.Content).toBe('12345');
+		expect(store.getState().config.ZgType).toBe('7');
+
+		/* 拼音模式同理；且原 number 快照进了类型记忆，可切回还原 */
+		act(function () {
+			store.dispatch(switchMode('pinyin'));
+			store.dispatch(setContent('ā á ǎ à'));
+		});
+		var res2 = Z.encodeShare(store.getState().config);
+		expect(res2.ok).toBe(true);
+		if (!res2.ok) return;
+		var f2 = Z.decodeShare(res2.url.slice(res2.url.indexOf('#')));
+		expect(f2.Mode).toBe('pinyin');
+		expect(f2.Content).toBe('ā á ǎ à');
+		act(function () { store.dispatch(applyFields({ fields: f2 })); });
+		expect(store.getState().config.Mode).toBe('pinyin');
+		expect(store.getState().config.Content).toBe('ā á ǎ à');
+		act(function () { store.dispatch(switchMode('number')); });
+		expect(store.getState().config.Content).toBe('12345');
+		expect(store.getState().config.ZgType).toBe('7');
+		act(function () { store.dispatch(switchMode('hanzi')); }); /* 复位，避免影响同文件后续用例 */
+	});
+
+	it('number / pinyin 模式（无独立 tab）面板可用：内容框提示随模式（P2）', function () {
+		act(function () { store.dispatch(switchMode('number')); });
+		var r1 = renderContent();
+		expect(document.getElementById('content').placeholder).toContain('数字');
+		/* 顶部仍是 4 个语义入口，模式切换不改变 tab 集合 */
+		expect(document.querySelectorAll('[role="tab"]').length).toBe(4);
+		r1.unmount();
+		act(function () { store.dispatch(switchMode('pinyin')); });
+		var r2 = renderContent();
+		expect(document.getElementById('content').placeholder).toContain('带调字母');
+		r2.unmount();
+		act(function () { store.dispatch(switchMode('hanzi')); });
 	});
 });
 
 describe('字体授权提示（web-features.md · C2）', function () {
 	it('本地字体区展示固定合规提醒', function () {
 		fontMeta = [{ id: 'f1', name: '楷体', size: 2048, createdAt: 1 }];
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '文字' }));
+		renderWithStore(<FontManager />);
 		expect(document.body.textContent).toContain('请仅导入您有权使用的字体');
 	});
 });
@@ -1896,8 +1981,19 @@ describe('字体授权提示（web-features.md · C2）', function () {
 describe('打印范围（web-features.md · D3）', function () {
 	it('输出页提供范围输入；修改触发回调，留空为全部', function () {
 		var spy = vi.fn();
-		var rendered = renderWithStore(<Panel printRangeValue="" onPrintRangeChange={spy} />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+		renderWithStore(React.createElement(OutputPanel, {
+			pdfBusy: false,
+			pdfProgress: null,
+			onExportPdf: vi.fn(),
+			pngBusy: false,
+			pngProgress: null,
+			onExportPng: vi.fn(),
+			onPrint: vi.fn(),
+			printRangeValue: '',
+			onPrintRangeChange: spy,
+			onShareLink: vi.fn(),
+			onShareQr: vi.fn()
+		}));
 		var input = document.getElementById('printRange');
 		expect(input).toBeTruthy();
 		expect(input.getAttribute('placeholder')).toContain('1,3-5');
@@ -1909,11 +2005,11 @@ describe('打印范围（web-features.md · D3）', function () {
 
 describe('分享二维码（web-features.md · D4）', function () {
 	it('输出页生成并展示浮层；关闭可退出', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+		renderWithStore(<App />);
+		fireEvent.click(document.querySelector('[data-page="output"]'));
 		fireEvent.click(screen.getByRole('button', { name: '分享二维码' }));
 		expect(screen.getByRole('dialog', { name: '分享二维码' })).toBeTruthy();
-		expect(document.querySelector('.rp-shareqr-canvas')).toBeTruthy();
+		expect(document.querySelector('.rp-ui-qr-canvas')).toBeTruthy();
 		expect(document.body.textContent).toContain('扫码打开字帖');
 		fireEvent.click(screen.getByRole('button', { name: '关闭' }));
 		expect(screen.queryByRole('dialog', { name: '分享二维码' })).toBeNull();
@@ -1922,9 +2018,8 @@ describe('分享二维码（web-features.md · D4）', function () {
 
 
 describe('无障碍（U1）', function () {
-	it('跳转链接：首 Tab 可达字帖预览区（skip link → #rp-main）', async function () {
-		var mod = await import('../web/src/App.jsx');
-		var rendered = renderWithStore(React.createElement(mod.default));
+	it('跳转链接：首 Tab 可达字帖预览区（skip link → #rp-main）', function () {
+		var rendered = renderWithStore(<App />);
 		var link = document.querySelector('.rp-skip-link');
 		expect(link).toBeTruthy();
 		expect(link.getAttribute('href')).toBe('#rp-main');
@@ -1935,13 +2030,13 @@ describe('无障碍（U1）', function () {
 	});
 
 	it('分享二维码浮层：aria-modal + 初始聚焦关闭按钮，Esc 关闭并返还焦点', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="output"]'));
+		renderWithStore(<App />);
+		fireEvent.click(document.querySelector('[data-page="output"]'));
 		var trigger = screen.getByRole('button', { name: '分享二维码' });
 		fireEvent.click(trigger);
 		var dialog = screen.getByRole('dialog', { name: '分享二维码' });
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
-		expect(document.activeElement && document.activeElement.className.indexOf('rp-shareqr-close') >= 0).toBe(true);
+		expect(document.activeElement && document.activeElement.className.indexOf('rp-ui-qr-close') >= 0).toBe(true);
 		fireEvent.keyDown(document, { key: 'Escape' });
 		expect(screen.queryByRole('dialog', { name: '分享二维码' })).toBeNull();
 		/* 焦点返还触发按钮 */
@@ -1949,8 +2044,7 @@ describe('无障碍（U1）', function () {
 	});
 
 	it('预设导入浮层：打开聚焦文本域，Esc 关闭', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<PresetGroup />);
 		fireEvent.click(screen.getByRole('button', { name: '导入…' }));
 		var dialog = screen.getByRole('dialog', { name: '导入预设' });
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
@@ -1962,10 +2056,8 @@ describe('无障碍（U1）', function () {
 
 describe('按字数截取（web-features.md · A3）', function () {
 	it('内容工具中输入 N 字并截取，覆盖 Content 并入历史', function () {
-		var rendered = renderWithStore(<Panel />);
 		act(function () { store.dispatch(setField({ key: 'Content', value: '天地玄黄宇宙洪荒' })); });
-		fireEvent.click(rendered.container.querySelector('[data-page="content"]'));
-		fireEvent.click(screen.getByText('内容工具'));
+		renderWithStore(<div>{contentElement()}<ToastHost /></div>);
 		fireEvent.change(document.getElementById('truncateCount'), { target: { value: '5' } });
 		fireEvent.click(screen.getByRole('button', { name: '截取' }));
 		expect(store.getState().config.Content.length).toBe(5);
@@ -1987,8 +2079,7 @@ describe('字体增强（F-a~c）', function () {
 			{ id: 'f1', name: '楷体', size: 2048, createdAt: 1 },
 			{ id: 'f2', name: '宋体', size: 4096, createdAt: 2 },
 		];
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '文字' }));
+		renderWithStore(<FontManager />);
 		expect(fontNames()).toEqual(['楷体', '宋体']);
 		fireEvent.change(document.getElementById('fontSearch'), { target: { value: '楷' } });
 		expect(fontNames()).toEqual(['楷体']);
@@ -2009,8 +2100,7 @@ describe('字体增强（F-a~c）', function () {
 			{ id: 'f1', name: '楷体', size: 2048, createdAt: 1, tags: ['楷书'] },
 			{ id: 'f2', name: '宋体', size: 1024, createdAt: 2, tags: [] },
 		];
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '文字' }));
+		renderWithStore(<FontManager />);
 		/* 已有标签以 chip 展示 */
 		expect(document.querySelector('.rp-font-tags-line .rp-font-tag').textContent).toBe('楷书');
 		/* 筛选 chips 中「全部」高亮，「楷书」可点 */
@@ -2031,8 +2121,7 @@ describe('字体增强（F-a~c）', function () {
 	});
 
 	it('F-c 批量导入：成功汇总 + 失败清单均可见', async function () {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(screen.getByRole('button', { name: '文字' }));
+		renderWithStore(<div><FontManager /><ToastHost /></div>);
 		var fileInput = document.querySelector('input[type="file"][accept*=".ttf"]');
 		var good = new File([new Uint8Array([1, 2, 3])], '新字体.ttf', { type: 'font/ttf' });
 		var bad = new File([new Uint8Array([1])], '说明.txt', { type: 'text/plain' });
@@ -2046,172 +2135,19 @@ describe('字体增强（F-a~c）', function () {
 	});
 });
 
-describe('字帖页（M1）', function () {
-	it('无内容源时空态引导', async function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('还没有字帖');
-		});
-	});
-
-	it('另存为：把当前内容写为工作区字帖并立即出现在列表', async function () {
-		act(function () { store.dispatch(setContent('天地玄黄，宇宙洪荒。')); });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '另存为…' })).toBeTruthy();
-		});
-		fireEvent.click(screen.getByRole('button', { name: '另存为…' }));
-		fireEvent.change(document.getElementById('docSaveName'), { target: { value: '测试字帖' } });
-		fireEvent.click(screen.getByRole('button', { name: '保存' }));
-		await waitFor(function () {
-			expect(sharedClient().transport.files.get('workspace/测试字帖.txt').content).toBe('天地玄黄，宇宙洪荒。');
-		});
-		expect(store.getState().config.Title).toBe('测试字帖');
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('测试字帖');
-		});
-	});
-
-	it('另存为同名：先出现覆盖确认，确认后才替换内容', async function () {
-		await sharedClient().writeFile({ path: 'workspace/测试.txt', content: '旧内容' });
-		act(function () { store.dispatch(setContent('新内容')); });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '另存为…' })).toBeTruthy();
-		});
-		fireEvent.click(screen.getByRole('button', { name: '另存为…' }));
-		fireEvent.change(document.getElementById('docSaveName'), { target: { value: '测试.txt' } });
-		fireEvent.click(screen.getByRole('button', { name: '保存' }));
-		/* 第一次点保存只是要求确认，不应写入 */
-		expect(sharedClient().transport.files.get('workspace/测试.txt').content).toBe('旧内容');
-		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '确认覆盖' })).toBeTruthy();
-		});
-		fireEvent.click(screen.getByRole('button', { name: '确认覆盖' }));
-		await waitFor(function () {
-			expect(sharedClient().transport.files.get('workspace/测试.txt').content).toBe('新内容');
-		});
-	});
-
-	it('另存为同名：搜索过滤态下仍判定同名（不静默覆盖）', async function () {
-		await sharedClient().writeFile({ path: 'workspace/甲.txt', content: '甲内容' });
-		await sharedClient().writeFile({ path: 'workspace/乙.txt', content: '乙旧内容' });
-		act(function () { store.dispatch(setContent('乙新内容')); });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '另存为…' })).toBeTruthy();
-		});
-		/* 过滤到只剩「甲」；此时另存「乙.txt」，旧实现只看过滤后列表会漏判同名而直接覆盖 */
-		fireEvent.change(document.getElementById('docsSearch'), { target: { value: '甲' } });
-		await waitFor(function () {
-			expect(document.body.textContent).not.toContain('乙.txt');
-		});
-		fireEvent.click(screen.getByRole('button', { name: '另存为…' }));
-		fireEvent.change(document.getElementById('docSaveName'), { target: { value: '乙.txt' } });
-		fireEvent.click(screen.getByRole('button', { name: '保存' }));
-		expect(sharedClient().transport.files.get('workspace/乙.txt').content).toBe('乙旧内容');
-		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '确认覆盖' })).toBeTruthy();
-		});
-	});
-
-	it('打开…：选择本机 txt/md 后载入内容并落盘入库', async function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			/* 「打开…」为 FilePickButton（label + 透明 file input）：
-			 * 脚本 click() 触发不了选择器，故不做 button role 断言 */
-			expect(screen.getByText('打开…')).toBeTruthy();
-		});
-		var fileInput = document.querySelector('input[type="file"][accept*="text/plain"]');
-		expect(fileInput).toBeTruthy();
-		var file = new File(['春眠不觉晓，处处闻啼鸟。'], '春晓.md', { type: 'text/markdown' });
-		fireEvent.change(fileInput, { target: { files: [file] } });
-		await waitFor(function () {
-			expect(store.getState().config.Content).toBe('春眠不觉晓，处处闻啼鸟。');
-		});
-		expect(store.getState().config.Title).toBe('春晓');
-		await waitFor(function () {
-			expect(sharedClient().transport.files.get('workspace/春晓.md').content).toBe('春眠不觉晓，处处闻啼鸟。');
-		});
-	});
-
-	it('搜索：按标题过滤列表', async function () {
-		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
-		await sharedClient().writeFile({ path: 'workspace/登鹳雀楼.md', content: '白日依山尽' });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('春晓');
-			expect(document.body.textContent).toContain('登鹳雀楼');
-		});
-		fireEvent.change(document.getElementById('docsSearch'), { target: { value: '春晓' } });
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('春晓');
-			expect(document.body.textContent.indexOf('登鹳雀楼')).toBe(-1);
-		});
-		fireEvent.change(document.getElementById('docsSearch'), { target: { value: '' } });
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('登鹳雀楼');
-		});
-	});
-
-	it('重命名：仅改列表标题，文件名不变', async function () {
-		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('春晓');
-		});
-		fireEvent.click(screen.getByRole('button', { name: '重命名「春晓」' }));
-		var input = document.querySelector('.rp-docs-row .rp-input');
-		fireEvent.change(input, { target: { value: '晨读·春晓' } });
-		fireEvent.click(screen.getByRole('button', { name: '保存' }));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('晨读·春晓');
-		});
-		/* 文件本体路径不变 */
-		expect(sharedClient().transport.files.has('workspace/春晓.txt')).toBe(true);
-	});
-
-	it('删除：二次确认后文件与索引一并移除', async function () {
-		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('春晓');
-		});
-		fireEvent.click(screen.getByRole('button', { name: '删除「春晓」' }));
-		await waitFor(function () {
-			expect(screen.getByRole('button', { name: '确认删除' })).toBeTruthy();
-		});
-		/* 确认前文件仍在 */
-		expect(sharedClient().transport.files.has('workspace/春晓.txt')).toBe(true);
-		fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
-		await waitFor(function () {
-			expect(sharedClient().transport.files.has('workspace/春晓.txt')).toBe(false);
-		});
-		expect(sharedClient().transport.recent.indexOf('workspace/春晓.txt')).toBe(-1);
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('还没有字帖');
-		});
-	});
-
+/* 故障路径回归（与 ui-library-panel.test.jsx 的常规链路用例互补）：
+ * 打开 404 / 删除 500 时提示且不产生副作用。 */
+describe('字帖库故障路径', function () {
 	it('打开失败：文件被移除时提示后端 404 文案且不改内容', async function () {
 		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
 		act(function () { store.dispatch(setContent('当前内容')); });
-		var rendered = renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
+		renderWithStore(<div><LibraryPanel /><ToastHost /></div>);
 		await waitFor(function () {
 			expect(document.body.textContent).toContain('春晓');
 		});
 		/* 点击前移除底层文件：readFile 走 /api/files?path= 命中 404 分支 */
 		sharedClient().transport.files.delete('workspace/春晓.txt');
-		fireEvent.click(document.querySelector('.rp-docs-main'));
+		fireEvent.click(document.querySelector('.rp-ui-doc-main'));
 		await waitFor(function () {
 			expect(document.body.textContent).toContain('打开失败：');
 			expect(document.body.textContent).toContain('文件不存在或已被移除');
@@ -2221,8 +2157,7 @@ describe('字帖页（M1）', function () {
 
 	it('删除失败：后端 500 时提示且不移除文件', async function () {
 		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓' });
-		var rendered = renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
+		renderWithStore(<div><LibraryPanel /><ToastHost /></div>);
 		await waitFor(function () {
 			expect(document.body.textContent).toContain('春晓');
 		});
@@ -2240,45 +2175,6 @@ describe('字帖页（M1）', function () {
 		expect(sharedClient().transport.recent.indexOf('workspace/春晓.txt')).not.toBe(-1);
 	});
 
-	it('收藏：星标切换后该条置顶，再点取消回落', async function () {
-		await sharedClient().writeFile({ path: 'workspace/甲.txt', content: '甲内容' });
-		await new Promise(function (r) { setTimeout(r, 5); }); /* 保证乙的 updated_at 更新 */
-		await sharedClient().writeFile({ path: 'workspace/乙.txt', content: '乙内容' });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('乙');
-		});
-		/* 默认顺序乙在前，收藏第二条（甲） */
-		var starButtons = document.querySelectorAll('.rp-star');
-		expect(starButtons.length).toBe(2);
-		fireEvent.click(starButtons[1]);
-		await waitFor(function () {
-			var first = document.querySelector('.rp-docs-list .rp-docs-title');
-			expect(first.textContent).toBe('甲');
-		});
-		/* 取消收藏：乙重新置顶 */
-		starButtons = document.querySelectorAll('.rp-star');
-		fireEvent.click(starButtons[0]); /* 此时第一个仍是甲 */
-		await waitFor(function () {
-			var first = document.querySelector('.rp-docs-list .rp-docs-title');
-			expect(first.textContent).toBe('乙');
-		});
-	});
-
-	it('内容源入库后列表展示条目，点击打开写入 Content', async function () {
-		await sharedClient().writeFile({ path: 'workspace/春晓.txt', content: '春眠不觉晓，处处闻啼鸟。' });
-		act(function () { store.dispatch(setContent('')); });
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('[data-page="docs"]'));
-		await waitFor(function () {
-			expect(document.body.textContent).toContain('春晓');
-		});
-		fireEvent.click(screen.getByText('春晓'));
-		await waitFor(function () {
-			expect(store.getState().config.Content).toBe('春眠不觉晓，处处闻啼鸟。');
-		});
-	});
 });
 
 describe('预设导入导出（P-a）', function () {
@@ -2289,8 +2185,7 @@ describe('预设导入导出（P-a）', function () {
 	}
 
 	function gotoLayout() {
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<div><PresetGroup /><ToastHost /></div>);
 	}
 
 	function stubClipboard() {
@@ -2377,8 +2272,7 @@ describe('预设导入导出（P-a）', function () {
 describe('描红浓度与页首标题（Z1=C-a / Z2=C-b）', function () {
 	it('Z1 描红浓度：滑块实时改配置，预览描红透明度同步', function () {
 		act(function () { store.dispatch(setField({ key: 'Template', value: 'trace' })); });
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '文字' }));
+		renderWithStore(<TextPanel />);
 		var slider = document.getElementById('traceRatio');
 		expect(slider).toBeTruthy();
 		fireEvent.change(slider, { target: { value: '10' } });
@@ -2397,8 +2291,7 @@ describe('描红浓度与页首标题（Z1=C-a / Z2=C-b）', function () {
 		act(function () {
 			store.dispatch(setField({ key: 'Title', value: '每日练习' }));
 		});
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<LayoutFields activeCols={8} colsMax={12} colsValue={8} isRepeat={false} gapMm={2.7} />);
 		var toggle = document.getElementById('showPageTitle');
 		expect(toggle).toBeTruthy();
 		expect(toggle.textContent).toBe('仅首页');
@@ -2423,8 +2316,7 @@ describe('描红浓度与页首标题（Z1=C-a / Z2=C-b）', function () {
 
 describe('笔画粗细（C-c）', function () {
 	it('C-c 滑杆改配置：默认「默认」，0–80 步进 5', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '文字' }));
+		renderWithStore(<TextPanel />);
 		var slider = document.getElementById('inkWidth');
 		expect(slider).toBeTruthy();
 		expect(slider.min).toBe('0');
@@ -2449,8 +2341,7 @@ describe('笔画粗细（C-c）', function () {
 
 describe('纸张底色与纹理（C-d）', function () {
 	it('C-d 底色 / 纹理控件改配置，自定义色覆盖预设', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '版式' }));
+		renderWithStore(<PageGroup />);
 		var swatch = screen.getByRole('button', { name: '纸张底色预设 米黄' });
 		expect(swatch).toBeTruthy();
 		fireEvent.click(swatch);
@@ -2486,8 +2377,19 @@ describe('纸张底色与纹理（C-d）', function () {
 
 describe('PNG 导出分辨率（C-e）', function () {
 	it('C-e 输出页分辨率滑杆：默认 144dpi，96–384 步进 48', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '输出' }));
+		renderWithStore(React.createElement(OutputPanel, {
+			pdfBusy: false,
+			pdfProgress: null,
+			onExportPdf: vi.fn(),
+			pngBusy: false,
+			pngProgress: null,
+			onExportPng: vi.fn(),
+			onPrint: vi.fn(),
+			printRangeValue: '',
+			onPrintRangeChange: vi.fn(),
+			onShareLink: vi.fn(),
+			onShareQr: vi.fn()
+		}));
 		var slider = document.getElementById('pngDpi');
 		expect(slider).toBeTruthy();
 		expect(slider.min).toBe('96');
@@ -2501,8 +2403,19 @@ describe('PNG 导出分辨率（C-e）', function () {
 
 describe('打印缩放（C-f）', function () {
 	it('C-f 输出页滑杆：自动档按安全宽度计算', function () {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '输出' }));
+		renderWithStore(React.createElement(OutputPanel, {
+			pdfBusy: false,
+			pdfProgress: null,
+			onExportPdf: vi.fn(),
+			pngBusy: false,
+			pngProgress: null,
+			onExportPng: vi.fn(),
+			onPrint: vi.fn(),
+			printRangeValue: '',
+			onPrintRangeChange: vi.fn(),
+			onShareLink: vi.fn(),
+			onShareQr: vi.fn()
+		}));
 		var slider = document.getElementById('printScale');
 		expect(slider).toBeTruthy();
 		expect(slider.min).toBe('0');
@@ -2564,8 +2477,7 @@ describe('页级微调（Z3）', function () {
 describe('导入自动化清洗（Z4）', function () {
 	it('内容工具「清洗排版…」：折叠空行 + 统一标点并汇报', function () {
 		act(function () { store.dispatch(setContent('  天地玄黄  \n\n\n宇宙洪荒,你好! ')); });
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(screen.getByRole('button', { name: '内容' }));
+		renderWithStore(<div>{contentElement()}<ToastHost /></div>);
 		fireEvent.click(screen.getByRole('button', { name: /清洗排版/ }));
 		expect(store.getState().config.Content).toBe('天地玄黄\n\n宇宙洪荒，你好！');
 		expect(document.body.textContent).toContain('已清洗排版');
@@ -2574,8 +2486,7 @@ describe('导入自动化清洗（Z4）', function () {
 
 	it('干净内容：提示无需清洗且不产生改动', function () {
 		act(function () { store.dispatch(setContent('天地\n\n玄黄')); });
-		renderWithStore(<div><Panel /><ToastHost /></div>);
-		fireEvent.click(screen.getByRole('button', { name: '内容' }));
+		renderWithStore(<div>{contentElement()}<ToastHost /></div>);
 		fireEvent.click(screen.getByRole('button', { name: /清洗排版/ }));
 		expect(store.getState().config.Content).toBe('天地\n\n玄黄');
 		expect(document.body.textContent).toContain('已是干净状态');
@@ -2591,9 +2502,8 @@ describe('状态完备性（U3）', function () {
 	}
 
 	it('空内容导出 PNG：前置提示，不进入生成、不给无意义的「重试」', async function () {
-		var mod = await import('../web/src/App.jsx');
 		act(function () { store.dispatch(setContent('')); });
-		var rendered = renderWithStore(React.createElement(mod.default));
+		var rendered = renderWithStore(<App />);
 		fireEvent.click(document.querySelector('[data-page="output"]'));
 		fireEvent.click(screen.getByRole('button', { name: '导出 PNG' }));
 		await waitFor(function () {
@@ -2609,8 +2519,7 @@ describe('状态完备性（U3）', function () {
 
 	it('拼音库加载失败（离线降级）：明确提示且预览照常渲染', async function () {
 		mockState.pinyinFails = true;
-		var mod = await import('../web/src/App.jsx');
-		var rendered = renderWithStore(React.createElement(mod.default));
+		var rendered = renderWithStore(<App />);
 		await waitFor(function () {
 			expect(toastEl('拼音库加载失败')).toBeTruthy();
 		});
@@ -2620,14 +2529,11 @@ describe('状态完备性（U3）', function () {
 	});
 });
 
-describe('接入设置（更多页 · U6 端口固定）', function () {
+describe('接入设置（设置 · U6 端口固定）', function () {
 	var PORT_KEY = 'zitie.backend.port';
 
 	function openMore() {
-		var rendered = renderWithStore(<Panel />);
-		/* 「更多」是独立 rail 按钮（.rp-rail-more），非 RAIL_MAIN 项 */
-		fireEvent.click(rendered.container.querySelector('.rp-rail-more'));
-		return rendered;
+		return renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
 	}
 
 	it('保存合法端口写入 localStorage，非法端口被拒绝', function () {
@@ -2677,8 +2583,7 @@ describe('接入设置（更多页 · U6 端口固定）', function () {
 	});
 
 	it('数据备份（E3）：仅本地模式显示；http 模式隐藏', function () {
-		var rendered = renderWithStore(<Panel />);
-		fireEvent.click(rendered.container.querySelector('.rp-rail-more'));
+		var rendered = renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
 		function findExportBtn() {
 			return Array.prototype.find.call(
 				rendered.container.querySelectorAll('button'),
@@ -2695,12 +2600,11 @@ describe('接入设置（更多页 · U6 端口固定）', function () {
 
 /* 应用内更新（doc/in-app-update-design.md §4.5）：检查 → 下载安装 → 待重启。
  * spy 直接打在共享 client 上（组件每次 sharedClient() 拿的是同一实例）。 */
-describe('更新组（更多页 · 应用内安装）', function () {
+describe('更新组（设置 · 应用内安装）', function () {
 	afterEach(function () { vi.restoreAllMocks(); });
 
 	function openUpdatePage() {
-		renderWithStore(<Panel />);
-		fireEvent.click(screen.getByRole('button', { name: '更多' }));
+		renderWithStore(<SettingsDialog open={true} onClose={vi.fn()} />);
 	}
 
 	function mockLatest(payload) {

@@ -1,16 +1,38 @@
-import React, { useEffect, useRef, useState } from 'react';
+/**
+ * 应用外壳（新 UI 层，M2 T2.1）：顶栏 + 4 区导航 + 面板 + 预览。
+ * 内核 / store / 渲染契约全部沿用；窄屏抽屉、空态引导、内容撤销、分享浮层等行为保持不变。
+ * 「更多」各组暂由顶栏设置菜单进入（原页面组件保留，M5 收编完善）。
+ */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Panel } from './Panel.jsx';
+import { TopBar } from './ui/TopBar.jsx';
+import { SideRail } from './ui/SideRail.jsx';
+import { PanelFrame } from './ui/PanelFrame.jsx';
+import { PreviewHost } from './ui/PreviewHost.jsx';
+import { ContentPanel } from './ui/ContentPanel.jsx';
+import { StylePanel } from './ui/StylePanel.jsx';
 import { Preview } from './Preview.jsx';
 import { ToastHost } from './ToastHost.jsx';
-	import { usePdfExport } from './usePdfExport.js';
+import { OutputPanel } from './ui/OutputPanel.jsx';
+import { LibraryPanel } from './ui/LibraryPanel.jsx';
+import { SettingsDialog } from './ui/SettingsDialog.jsx';
+import { ShareQrModal } from './ui/ShareQrModal.jsx';
+import { usePdfExport } from './usePdfExport.js';
 import { useImageExport } from './useImageExport.js';
-	import { usePrint } from './usePrint.js';
-import { pushToast, setField } from './store.js';
-import { Font, loadPinyin, setResourceMode, applyAssets } from './core/index.js';
+import { usePrint } from './usePrint.js';
+import { pushToast, redoContent, setField, undoContent } from './store.js';
+import { Font, loadPinyin, setResourceMode, applyAssets, ContentModel, encodeShare, copyText, MAX_SHARE_URL_CHARS, buildQrMatrix } from './core/index.js';
+import { useSheetLayout } from './hooks/useSheetLayout.js';
+import './ui/app-shell.scss';
 
-const THEME_NAMES = { light: '浅色', dark: '深色', system: '跟随系统' };
-const THEME_KEYS = ['light', 'dark', 'system'];
+/* 各分区面板头：标题 + 一句话说明（IA：少概念、说人话） */
+var SECTION_HEADS = {
+	content: { title: '内容', sub: '先写什么，再练什么' },
+	style: { title: '样式', sub: '整体风格 · 字格 · 文字 · 页面细节' },
+	output: { title: '输出', sub: '导出 PDF / 图片 · 打印 · 分享' },
+	library: { title: '字帖库', sub: '本机内容源 · 点击打开' },
+	more: { title: '设置', sub: '配置导入导出 · 备份 · 更新 · 资源' }
+};
 
 export default function App() {
 	const [pinyinReady, setPinyinReady] = useState(false);
@@ -20,6 +42,8 @@ export default function App() {
 	const fontWeight = useSelector(function (s) { return s.config.FontWeight; });
 	const resourceMode = useSelector(function (s) { return s.config.ResourceMode; });
 	const theme = useSelector(function (s) { return s.config.Theme; });
+	const docTitle = useSelector(function (s) { return s.config.Title; });
+	const config = useSelector(function (s) { return s.config; });
 	/* 接入模式（U6）：mock = 本地模式，顶栏明示数据仅存本机、管理功能不可用 */
 	const backend = useSelector(function (s) { return s.ui && s.ui.backend ? s.ui.backend : 'init'; });
 	const dispatch = useDispatch();
@@ -27,7 +51,28 @@ export default function App() {
 	const { busy: imgBusy, progress: imgProgress, exportPng } = useImageExport();
 	const print = usePrint();
 
-	/* 外观：light / dark / system。system 时跟随系统并监听变化（打印仍白底，见 css/main.css） */
+	/* 当前分区：content / style / output / library（more 仅由顶栏设置菜单进入） */
+	const [page, setPage] = useState('content');
+	/* 侧栏折叠态（U3）：宽屏收起设置面板、仅留细图标条，跨会话记忆；窄屏不生效（由抽屉控制） */
+	const [railCollapsed, setRailCollapsed] = useState(function () {
+		try { return window.localStorage.getItem('zitie.rail-collapsed') === '1'; } catch (e) { return false; }
+	});
+	const contentRef = useRef(null);
+	const panelRef = useRef(null);
+	/* 窄屏抽屉（P1-4）：≤720px 时面板为覆盖式抽屉，rail 图标条常驻 */
+	const [isNarrow, setIsNarrow] = useState(function () {
+		return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+	});
+	const [drawerOpen, setDrawerOpen] = useState(false);
+	const triggerRef = useRef(null);
+	/* 分享二维码浮层（D4）：{ url, chars, matrix }；null=关闭 */
+	const [shareQr, setShareQr] = useState(null);
+	/* 设置对话框（M5 T5.2）：顶栏菜单「设置…」打开，收编原「更多」页 */
+	const [settingsOpen, setSettingsOpen] = useState(false);
+	/* 焦点返还目标：真正点击「分享二维码」的按钮（宽屏切页后 activeElement 可能是面板） */
+	const shareQrReturnRef = useRef(null);
+
+	/* 外观：light / dark / system。system 时跟随系统并监听变化（打印仍白底，见 css/_print.scss） */
 	useEffect(function () {
 		function apply() {
 			var dark = theme === 'dark' ||
@@ -70,8 +115,7 @@ export default function App() {
 		applyAssets();
 	}, [resourceMode]);
 
-	/* 拼音库不可用（离线 / CDN 被拦）时明确告知：功能降级为「不显示拼音」，不影响打印与导出。
-	 * 只提示一次（该 effect 仅挂载时运行），避免每个字重复弹提示。 */
+	/* 拼音库不可用（离线 / CDN 被拦）时明确告知：功能降级为「不显示拼音」，不影响打印与导出。 */
 	useEffect(function () {
 		let alive = true;
 		loadPinyin()
@@ -86,51 +130,190 @@ export default function App() {
 		return function () { alive = false; };
 	}, [dispatch]);
 
+	useEffect(function () {
+		var mq = window.matchMedia ? window.matchMedia('(max-width: 720px)') : null;
+		if (!mq) return undefined;
+		var onChange = function (e) {
+			setIsNarrow(e.matches);
+			if (!e.matches) setDrawerOpen(false);
+		};
+		if (mq.addEventListener) mq.addEventListener('change', onChange);
+		else if (mq.addListener) mq.addListener(onChange);
+		return function () {
+			if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+			else if (mq.removeListener) mq.removeListener(onChange);
+		};
+	}, []);
+
+	/* Esc 关闭抽屉，焦点返还触发按钮（P1-4） */
+	useEffect(function () {
+		if (!drawerOpen || !isNarrow) return undefined;
+		function onKey(e) {
+			if (e.key !== 'Escape') return;
+			closeDrawer();
+		}
+		document.addEventListener('keydown', onKey);
+		return function () { document.removeEventListener('keydown', onKey); };
+	}, [drawerOpen, isNarrow]);
+
+	function closeDrawer() {
+		setDrawerOpen(false);
+		if (triggerRef.current) triggerRef.current.focus();
+	}
+
+	function pickSection(key, trigger) {
+		triggerRef.current = trigger;
+		/* 面板已收起时点 rail：先展开再切页，否则切了也看不见内容 */
+		if (railCollapsed) setRailCollapsed(false);
+		setPage(key);
+		if (isNarrow) {
+			/* 窄屏：点击当前已打开分区的入口 → 收起抽屉（移动端导航惯例） */
+			if (key === page && drawerOpen) { closeDrawer(); return; }
+			setDrawerOpen(true);
+		} else if (panelRef.current) {
+			/* 宽屏：切页后焦点落入面板（tabindex=-1），键盘/读屏用户直接进入内容区 */
+			panelRef.current.focus();
+		}
+	}
+
+	function toggleRail() {
+		setRailCollapsed(function (prev) {
+			var next = !prev;
+			try { window.localStorage.setItem('zitie.rail-collapsed', next ? '1' : '0'); } catch (e) { /* 存储不可用：仅本次生效 */ }
+			return next;
+		});
+	}
+
+	/* 每行格数上限 = 当前纸张 / 格子大小可容纳的列数（与 pageLayout 联约束一致，T0.5）。 */
+	var colsMax = Math.max(1, useSheetLayout(config, { content: '', cols: 0 }).cols);
+	var colsValue = Math.min(config.Cols, colsMax);
+	/* 实际生效列数：单元重复（对齐 z2h 描红本）锁定为「描红数 + 1」，其余按 Cols / 自适应 */
+	var isRepeat = config.Template === 'repeat';
+	var activeCols = isRepeat ? config.RepeatCount + 1 : (config.Cols === 0 ? colsMax : colsValue);
+
+	/* 内容统计：行数（ContentModel 段落）与页数（与预览 / PDF 同一份版式真源） */
+	var layoutForStats = useSheetLayout(config);
+	var contentStats = useMemo(function () {
+		var blocks = ContentModel.parse(config.Content, config.Mode).blocks;
+		var rows = blocks.filter(function (b) { return b.type === 'row'; }).length;
+		if (config.Mode === 'control' && config.ControlRows > 0) rows = config.ControlRows;
+		return { rows: rows, pages: layoutForStats.pages.length, gridMm: layoutForStats.gridMm };
+	}, [config.Content, config.Mode, config.ControlRows, layoutForStats]);
+
+	/* 内容撤销 / 重做（M2）：Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z 或 Ctrl+Y 重做。 */
+	useEffect(function () {
+		function onKeyDown(e) {
+			if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+			var key = String(e.key || '').toLowerCase();
+			if (key !== 'z' && key !== 'y') return;
+			var el = e.target;
+			if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.id !== 'content') return;
+			e.preventDefault();
+			var redo = key === 'y' || (key === 'z' && e.shiftKey);
+			var ok = redo ? redoContent() : undoContent();
+			if (!ok) dispatch(pushToast({ type: 'info', text: redo ? '没有可重做的操作。' : '没有可撤销的操作。' }));
+		}
+		document.addEventListener('keydown', onKeyDown);
+		return function () { document.removeEventListener('keydown', onKeyDown); };
+	}, [dispatch]);
+
+	/* 分享链接（A1 / D4）：内容 + 当前模式版式编码进 URL hash，复制发给朋友打开即可练。 */
+	function onShareLink() {
+		var res = encodeShare(config);
+		if (!res.ok) {
+			dispatch(pushToast({
+				type: 'info',
+				text: '内容约 ' + res.chars + ' 字，链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；请用「设置 → 导出 JSON」分享。'
+			}));
+			return;
+		}
+		copyText(res.url).then(function (ok) {
+			if (ok) dispatch(pushToast({ type: 'success', text: '字帖链接已复制（约 ' + res.chars + ' 字），发给朋友打开即可练。' }));
+			else dispatch(pushToast({ type: 'error', text: '复制失败：请手动复制浏览器地址栏中的链接。' }));
+		});
+	}
+
+	/* 分享二维码（D4）：与链接同一载荷；链接超 QR 容量时提示走 JSON */
+	function onShareQr(e) {
+		if (e && e.currentTarget) shareQrReturnRef.current = e.currentTarget;
+		var res = encodeShare(config);
+		if (!res.ok) {
+			dispatch(pushToast({
+				type: 'info',
+				text: '内容约 ' + res.chars + ' 字，链接超长（>' + MAX_SHARE_URL_CHARS + ' 字符）；二维码无法容纳，请用「设置 → 导出 JSON」分享。'
+			}));
+			return;
+		}
+		setShareQr({ url: res.url, chars: res.chars, matrix: buildQrMatrix(res.url) });
+	}
+
+	var head = SECTION_HEADS[page];
+
 	return (
 		<div className="rp">
-			{/* 跳转链接（U1）：键盘用户首 Tab 即达字帖预览区 */}
-			<a href="#rp-main" className="rp-skip-link">跳到字帖预览</a>
-			<header className="rp-topbar no-print">
-				<div className="rp-brand">
-					<span className="rp-seal" aria-hidden="true">帖</span>
-					<span className="rp-brand-name">墨帖</span>
-					<span className="rp-brand-version">v{__ZITIE_VERSION__}</span>
-				</div>
-				{/* 输出动作已移入「输出」页（P2-7）：顶栏只留品牌与主题 */}
-				<div className="rp-top-actions">
-					{backend === 'mock' ? (
-						<span className="rp-backend-chip" title="未检测到桌面内核：配置 / 字体 / 字帖仅保存在本机浏览器存储中——刷新仍在，但不跟随账号、换设备不保留。"><span className="rp-backend-dot" aria-hidden="true" />本地模式</span>
-					) : null}
-					<div className="rp-theme" role="group" aria-label="主题">
-						{THEME_KEYS.map(function (k) {
-							return (
-								<button
-									type="button"
-									key={k}
-									className={theme === k ? 'is-active' : ''}
-									aria-pressed={theme === k}
-									onClick={function () { dispatch(setField({ key: 'Theme', value: k })); }}
-								>
-									{THEME_NAMES[k]}
-								</button>
-							);
-						})}
-					</div>
-				</div>
-			</header>
+			{/* 跳转链接（U1）：键盘用户首 Tab 即达字帖预览区；屏幕专属，打印随 no-print 隐藏 */}
+			<a href="#rp-main" className="rp-skip-link no-print">跳到字帖预览</a>
+			<TopBar
+				docName={docTitle}
+				version={__ZITIE_VERSION__}
+				theme={theme}
+				onThemeChange={function (v) { dispatch(setField({ key: 'Theme', value: v })); }}
+				localMode={backend === 'mock'}
+				menuItems={[{ value: 'settings', label: '设置…' }]}
+				onMenuSelect={function (v) { if (v === 'settings') setSettingsOpen(true); }}
+			/>
 			<div className="rp-body">
-				<Panel
-					pdfBusy={busy}
-					pdfProgress={progress}
-					onExportPdf={exportPdf}
-					pngBusy={imgBusy}
-					pngProgress={imgProgress}
-					onExportPng={exportPng}
-					onPrint={print}
-					printRangeValue={printRange}
-					onPrintRangeChange={setPrintRange}
-				/>
-				<Preview pinyinReady={pinyinReady} printRange={printRange} />
+				{/* no-print：打印 / PDF 只输出字帖纸张，外壳（侧栏 / 面板 / 抽屉）不进打印流（对齐 v0.0.6 契约） */}
+				<div className={'rp-shell no-print' + (railCollapsed ? ' is-collapsed' : '')}>
+					<SideRail page={page} collapsed={railCollapsed} onChange={pickSection} onToggleFold={toggleRail} />
+					<div className={'rp-panel-scrim' + (isNarrow && drawerOpen ? ' is-open' : '')} onClick={closeDrawer} aria-hidden="true" />
+					<PanelFrame
+						ref={panelRef}
+						title={head.title}
+						sub={head.sub}
+						className={isNarrow && drawerOpen ? 'is-open' : ''}
+						onClose={isNarrow ? closeDrawer : undefined}
+					>
+						{page === 'content' && (
+							<div role="tabpanel" id={'zitie-tabpanel-' + config.Mode} aria-labelledby={'zitie-tab-' + config.Mode}>
+								<ContentPanel contentRef={contentRef} rows={contentStats.rows} pages={contentStats.pages} />
+							</div>
+						)}
+						{page === 'style' && (
+							<StylePanel
+								activeCols={activeCols}
+								colsMax={colsMax}
+								colsValue={colsValue}
+								isRepeat={isRepeat}
+								gapMm={layoutForStats.gapMm}
+								gridMm={layoutForStats.gridMm}
+							/>
+						)}
+						{page === 'output' && (
+							<OutputPanel
+								pdfBusy={busy}
+								pdfProgress={progress}
+								onExportPdf={exportPdf}
+								pngBusy={imgBusy}
+								pngProgress={imgProgress}
+								onExportPng={exportPng}
+								onPrint={print}
+								printRangeValue={printRange}
+								onPrintRangeChange={setPrintRange}
+								onShareLink={onShareLink}
+								onShareQr={onShareQr}
+							/>
+						)}
+						{page === 'library' && <LibraryPanel />}
+					</PanelFrame>
+					{/* 分享二维码浮层（D4） */}
+					<ShareQrModal qr={shareQr} onClose={function () { setShareQr(null); }} returnRef={shareQrReturnRef} />
+					{/* 设置对话框（M5）：原「更多」页能力收编 */}
+					<SettingsDialog open={settingsOpen} onClose={function () { setSettingsOpen(false); }} />
+				</div>
+				<PreviewHost>
+					<Preview pinyinReady={pinyinReady} printRange={printRange} />
+				</PreviewHost>
 			</div>
 			<ToastHost />
 		</div>

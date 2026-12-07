@@ -13,16 +13,16 @@ beforeEach(() => {
 });
 
 describe('ipc/client：mock 传输（浏览器模式）', function () {
-	it('配置读写往返并落 localStorage（键与现有主链一致）', async function () {
+	it('配置读写往返并落快照键 zitie.mock.v1（配置主键由 store 维护）', async function () {
 		const t = new MockTransport();
 		const client = createClient(t);
 		const cfg0 = await client.getConfig();
 		expect(cfg0.Theme).toBe('system');
 		expect(cfg0.ZgType).toBe('3');
 		await client.setConfig(Object.assign({}, cfg0, { Theme: 'dark', InkAlpha: 0.9 }));
-		const saved = JSON.parse(window.localStorage.getItem('zitie.config'));
-		expect(saved.Theme).toBe('dark');
-		expect(saved.InkAlpha).toBe(0.9);
+		const saved = JSON.parse(window.localStorage.getItem('zitie.mock.v1'));
+		expect(saved.config.Theme).toBe('dark');
+		expect(saved.config.InkAlpha).toBe(0.9);
 		expect((await client.getConfig()).Theme).toBe('dark');
 	});
 

@@ -286,21 +286,21 @@ if (!goVersion) {
 				await send('Runtime.enable', {});
 				await sleep(2500);
 
-				var brand = await evaluate(send, '(function(){var b=document.querySelector(".rp-brand-name");'
+				var brand = await evaluate(send, '(function(){var b=document.querySelector(".rp-ui-brand-name");'
 					+ 'return b?b.textContent.trim():null})()');
 				check('真实服务下产物渲染（品牌节点）', !brand.error && brand.value === '墨帖', brand.error || String(brand.value));
 
-				var chip = await evaluate(send, '(function(){return document.querySelector(".rp-backend-chip")!==null})()');
+				var chip = await evaluate(send, '(function(){return document.querySelector(".rp-ui-backend-chip")!==null})()');
 				check('同源内核：无「本地模式」徽标（进入 http 模式）', !chip.error && chip.value === false, chip.error || String(chip.value));
 
-				var panel = await evaluate(send, '(function(){return !!document.querySelector(".rp-panel, .rp-preview")})()');
+				var panel = await evaluate(send, '(function(){return !!document.querySelector(".rp-ui-panel, .rp-ui-preview, .rp-preview")})()');
 				check('预览 / 面板渲染完成', !panel.error && panel.value === true, panel.error || String(panel.value));
 
-				/* 字体面板走真实 /api/fonts：切到「文字」页，等系统字体选项出现。
+				/* 字体面板走真实 /api/fonts：切到「样式」页（文字组在样式区内），等系统字体选项出现。
 				 * 标准版系统字体渲染为 #systemFont 的 option（用户导入字体才是 .rp-font-item）。 */
-				var picked = await evaluate(send, '(function(){var bs=document.querySelectorAll(".rp-rail-item");'
-					+ 'for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-page")==="text"){bs[i].click();return true}}return false})()');
-				check('切换到「文字」页', !picked.error && picked.value === true, picked.error || String(picked.value));
+				var picked = await evaluate(send, '(function(){var bs=document.querySelectorAll(".rp-ui-rail-item");'
+					+ 'for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-page")==="style"){bs[i].click();return true}}return false})()');
+				check('切换到「样式」页', !picked.error && picked.value === true, picked.error || String(picked.value));
 				var sysCount = 0;
 				for (var i = 0; i < 20; i++) {
 					await sleep(400);

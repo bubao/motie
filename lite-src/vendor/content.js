@@ -45,6 +45,25 @@
 			(code >= 0xF900 && code <= 0xFAFF);
 	}
 
+	/* 混合排版：汉字 / 数字 / 字母 / 带调字母均可渲染，逐字判定类型（与 web ContentModel 同源） */
+	var NUMBER_RE = /[0-9]/;
+	var ENGLISH_RE = /[a-zA-Z]/;
+	var PINYIN_RE = /[a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]/;
+
+	function isMixedRenderable(char) {
+		return isHan(char) || NUMBER_RE.test(char) || ENGLISH_RE.test(char) || PINYIN_RE.test(char);
+	}
+
+	/* 格类型：汉字 han，其余（数字/字母/带调字母）text */
+	function cellKindOf(char) {
+		return isHan(char) ? 'han' : 'text';
+	}
+
+	/* lite 无模式概念：统一按混排可渲染判定（供外部一致性，lite UI 不调用） */
+	function isRenderable(char, mode) {
+		return isMixedRenderable(char);
+	}
+
 	/* 标点集：CJK 符号标点 + 全角标点 + 常见西文标点。
 	 * 不占格，附在前字右下角（mark）。 */
 	var MARK_RE = /[\u3001-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65\u2018\u2019\u201C\u201D\u2026\u2014\u00B7,.;:!?()\[\]'"-]/;
@@ -58,7 +77,8 @@
 		return char === ' ' || char === '\u3000' || char === '\t';
 	}
 
-	/* 解析内容为 blocks：[{type:'row', chars:[...]} | {type:'page'}] */
+	/* 解析内容为 blocks：[{type:'row', chars, marks, kinds} | {type:'page'}]
+	 * kinds 与 chars 等长：han / text / blank（与 web 逐字段一致） */
 	function parse(text) {
 		var blocks = [];
 		var lines = String(text == null ? '' : text).split(/\r\n|\r|\n/);
@@ -71,23 +91,27 @@
 			}
 			var chars = [];
 			var marks = [];
+			var kinds = [];
 			var parts = splitChars(line);
 			for (var j = 0; j < parts.length; j++) {
 				var part = parts[j];
-				if (isHan(part)) {
+				if (isMixedRenderable(part)) {
+					/* 汉字 / 数字 / 字母 / 带调字母逐字入格，并记录格类型 */
 					chars.push(part);
 					marks.push('');
+					kinds.push(cellKindOf(part));
 				} else if (isSpace(part)) {
 					/* 空格占位：空临格（有格无字） */
 					chars.push('');
 					marks.push('');
+					kinds.push('blank');
 				} else if (isMark(part) && chars.length && chars[chars.length - 1] !== '') {
 					/* 标点不占格：追加到前字右下角（前格为占位空格则忽略） */
 					marks[marks.length - 1] += part;
 				}
-				/* 其余字符（字母 / 数字 / 行首标点）忽略 */
+				/* 其余字符（行首标点等）忽略 */
 			}
-			if (chars.length) blocks.push({ type: 'row', chars: chars, marks: marks });
+			if (chars.length) blocks.push({ type: 'row', chars: chars, marks: marks, kinds: kinds });
 		}
 
 		/* 首尾空行忽略、连续空行合并 */
@@ -273,7 +297,7 @@
 	/**
 	 * 参数化模板（T2.1）：以对象描述行内角色，便于扩展「一字三描红」之外的节奏。
 	 * - { model: n }：前 n 格范字，其余描红（等价 trace3）
-	 * - { trace: true } / { blank: true } / { lead: true }：整页描红 / 空临格 / 首字范字
+	 * - { trace: true } / { blank: true } / { lead: true }：逐字描红 / 纯临写 / 首字范字
 	 * - { repeat: ['model','trace','trace'] }：按行循环 pattern
 	 * - { repeat: [...], decay: 1 }：逐字递减——每行从行尾减少 decay 格（至少保留 1 格），
 	 *   如 ['model','trace','trace','trace'] + decay 1：1 范 3 描 → 1 范 2 描 → 1 范 1 描 → 全范字

@@ -1,0 +1,35 @@
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+/* 新 UI 层选择字段（.rp-ui 作用域内生效） */
+.rp-select-field {
+	display: block;
+
+	.rp-select-head {
+		display: block;
+		margin-bottom: t.$space-1;
+	}
+
+	.rp-select-label {
+		font-size: var(--fs-md);
+		color: var(--ink);
+	}
+
+	.rp-select {
+		width: 100%;
+		height: 32px;
+		padding: 0 t.$space-2;
+		font-size: var(--fs-sm);
+		color: var(--ink);
+		background: var(--sheet);
+		border: 1px solid var(--line);
+		border-radius: t.$radius;
+		cursor: pointer;
+		@include m.focus-ring;
+
+		&:disabled {
+			opacity: .55;
+			cursor: not-allowed;
+		}
+	}
+}

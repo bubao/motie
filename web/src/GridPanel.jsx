@@ -16,7 +16,7 @@ import {
 	resolveZgOptions,
 	buildZgSvg
 } from './core/index.js';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
 import { SchemaRange } from './controls.jsx';
 import { ZgColorField } from './ZgColorField.jsx';
 
@@ -51,223 +51,191 @@ export function GridPanel({ gridMm }) {
 	}
 	return (
 		<>
-				<Group title="字格">
-					<div className="rp-field">
-						<label>推荐搭配</label>
-						<div className="rp-schemes">
-							{ZG_SCHEMES.map(function (s) {
-								return (
-									<button
-										type="button"
-										key={s.key}
-										className="rp-scheme-btn"
-										title={'套用「' + s.name + '」的一组外观设置'}
-										onClick={function () {
-											var patch = {};
-											Object.keys(s.apply).forEach(function (k) { patch[k] = s.apply[k]; });
-											dispatch(applyFields({ fields: patch }));
-										}}
-									>
-										{s.name}
-									</button>
-								);
-							})}
-						</div>
+			<div className="rp-field">
+				<label>推荐搭配</label>
+				<div className="rp-schemes">
+					{ZG_SCHEMES.map(function (s) {
+						return (
+							<button
+								type="button"
+								key={s.key}
+								className="rp-scheme-btn"
+								title={'套用「' + s.name + '」的一组外观设置'}
+								onClick={function () {
+									var patch = {};
+									Object.keys(s.apply).forEach(function (k) { patch[k] = s.apply[k]; });
+									dispatch(applyFields({ fields: patch }));
+								}}
+							>
+								{s.name}
+							</button>
+						);
+					})}
+				</div>
+			</div>
+			<div className="rp-field">
+				<label>样式</label>
+				<div className="rp-zg-styles">
+					{ZG_TYPES.map(function (type) {
+						var name = ZG_TYPE_NAMES[type] || type;
+						/* 用当前线条设置画缩略图，与预览 / PDF 同源（resolveZgOptions + buildZgSvg） */
+						var icon = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+							buildZgSvg(resolveZgOptions(Object.assign({}, config, { ZgType: type })))
+						);
+						return (
+							<button
+								type="button"
+								key={type}
+								title={name}
+								aria-pressed={config.ZgType === type}
+								className={'rp-zg-btn' + (config.ZgType === type ? ' is-active' : '')}
+								onClick={function () {
+									/* 格上拼音条与格型双向联动：选 '10' 即开，离开 '10' 即关（单次快照，可撤销） */
+									var fields = { ZgType: type };
+									if (type === '10') fields.PinyinBar = true;
+									else if (config.PinyinBar) fields.PinyinBar = false;
+									dispatch(applyFields({ fields: fields }));
+								}}
+							>
+								<span className="rp-zg-icon" style={{ backgroundImage: "url('" + icon + "')" }} />
+								<span className="rp-zg-name">{name}</span>
+							</button>
+						);
+					})}
+				</div>
+				<p className="rp-hint-note">{ZG_TYPE_HINTS[config.ZgType]}</p>
+			</div>
+			<SchemaRange schemaKey="GridSize" label="格子大小" disabled={isRepeat} aria-valuetext={gridSizeLabel} display={gridSizeLabel}
+				hint={isRepeat ? '每行格数已由重复次数决定，格子大小自动均分。' : undefined} />
+			<SchemaRange schemaKey="GridRatio" label="宽高比" aria-valuetext={ratioLabel} display={ratioLabel} />
+			{/* 格型内部参数：只对相关格型显示 */}
+			{(config.ZgType === '3' || config.ZgType === '4') && (
+				<SchemaRange schemaKey="ZgInnerRatio" label="内框边距" aria-valuetext={innerRatioLabel} display={innerRatioLabel}
+					hint="回字内框的大小，数值越大框越小。" />
+			)}
+			{config.ZgType === '5' && (
+				<SchemaRange schemaKey="ZgPinyinTop" label="上区高度" aria-valuetext={pinyinTopLabel} display={pinyinTopLabel}
+					hint="拼音区（四线三格）占整格的高度。" />
+			)}
+			{config.ZgType === '7' && (
+				<SchemaRange schemaKey="ZgBaselinePos" label="基线位置" aria-valuetext={baselineLabel} display={baselineLabel}
+					hint="基线距格顶的距离，以上区域写字。" />
+			)}
+			{config.ZgType === '9' && (
+				<SchemaRange schemaKey="ZgEngMid" label="中间区高度" aria-valuetext={engMidLabel} display={engMidLabel}
+					hint="字母主体高度（x-height），上下两区对称。" />
+			)}
+			{(config.ZgType === '1' || config.ZgType === '2' || config.ZgType === '3' || config.ZgType === '4' || config.ZgType === '8') && (
+				<div className="rp-field rp-check">
+					<input
+						id="zgStartDot"
+						type="checkbox"
+						checked={config.ZgStartDot}
+						onChange={function (e) { field('ZgStartDot', e.target.checked); }}
+					/>
+					<label htmlFor="zgStartDot">起笔点标记</label>
+				</div>
+			)}
+			<div className="rp-field">
+				<button type="button" className="rp-reset-btn" onClick={resetGridAppearance}>恢复默认外观</button>
+			</div>
+			<Group title="颜色" variant="flat">
+				<ZgColorField label="内部线" fieldKey="ZgLineColor" colorKey="line"
+					hint="预设色板套用整体配色，取色器可单独自定义。" />
+				<ZgColorField label="外框" fieldKey="ZgBorderColor" colorKey="border" />
+				<SchemaRange schemaKey="ZgOpacity" label="不透明度" aria-valuetext={config.ZgOpacity + '%'} display={config.ZgOpacity + '%'}
+					hint="调低可省墨，或让范字在格线上更突出。" />
+			</Group>
+			<Group title="格线" variant="flat">
+				<div className="rp-field">
+					<label>外框样式</label>
+					<div className="rp-tpl">
+						{ZG_LINE_MODES.map(function (m) {
+							return (
+								<button
+									type="button"
+									key={m}
+									className={config.ZgLineMode === m ? 'is-active' : ''}
+									aria-pressed={config.ZgLineMode === m}
+									onClick={function () { field('ZgLineMode', m); }}
+								>
+									{ZG_LINE_MODE_NAMES[m]}
+								</button>
+							);
+						})}
 					</div>
-					<div className="rp-field">
-						<label>样式</label>
-						<div className="rp-zg-styles">
-							{ZG_TYPES.map(function (type) {
-								var name = ZG_TYPE_NAMES[type] || type;
-								/* 用当前线条设置画缩略图，与预览 / PDF 同源（resolveZgOptions + buildZgSvg） */
-								var icon = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-									buildZgSvg(resolveZgOptions(Object.assign({}, config, { ZgType: type })))
-								);
-								return (
-									<button
-										type="button"
-										key={type}
-										title={name}
-										aria-pressed={config.ZgType === type}
-										className={'rp-zg-btn' + (config.ZgType === type ? ' is-active' : '')}
-										onClick={function () {
-											/* 格上拼音条与格型双向联动：选 '10' 即开，离开 '10' 即关（单次快照，可撤销） */
-											var fields = { ZgType: type };
-											if (type === '10') fields.PinyinBar = true;
-											else if (config.PinyinBar) fields.PinyinBar = false;
-											dispatch(applyFields({ fields: fields }));
-										}}
-									>
-										<span className="rp-zg-icon" style={{ backgroundImage: "url('" + icon + "')" }} />
-										<span className="rp-zg-name">{name}</span>
-									</button>
-								);
-							})}
-						</div>
-						<p className="rp-hint-note">{ZG_TYPE_HINTS[config.ZgType]}</p>
+				</div>
+				<div className="rp-field">
+					<label>内部线样式</label>
+					<div className="rp-tpl">
+						{ZG_LINE_MODES.map(function (m) {
+							return (
+								<button
+									type="button"
+									key={m}
+									className={config.ZgInnerLineMode === m ? 'is-active' : ''}
+									aria-pressed={config.ZgInnerLineMode === m}
+									onClick={function () { field('ZgInnerLineMode', m); }}
+								>
+									{ZG_LINE_MODE_NAMES[m]}
+								</button>
+							);
+						})}
 					</div>
-					<div className="rp-field">
-						<label htmlFor="gridSize">格子大小</label>
-						<SchemaRange schemaKey="GridSize" disabled={isRepeat} aria-valuetext={gridSizeLabel} display={gridSizeLabel} />
-						{isRepeat && <p className="rp-hint-note">单元重复下列数已锁定，格子大小由版式自动均分。</p>}
+					<p className="rp-hint-note">米字 / 田字的辅助线；拼音格上区末线为骨架实线，不受影响。</p>
+				</div>
+				<SchemaRange schemaKey="ZgLineScale" label="内部线粗细" aria-valuetext={lineScaleLabel} display={lineScaleLabel} />
+				<SchemaRange schemaKey="ZgBorderScale" label="外框粗细" aria-valuetext={borderScaleLabel} display={borderScaleLabel}
+					hint="自动：拼音格与内部线同粗，其余为 2 倍。" />
+				<div className="rp-field">
+					<label>虚线形态</label>
+					<div className="rp-tpl">
+						{ZG_DASH_STYLES.map(function (s) {
+							return (
+								<button
+									type="button"
+									key={s}
+									className={config.ZgDashStyle === s ? 'is-active' : ''}
+									aria-pressed={config.ZgDashStyle === s}
+									onClick={function () { field('ZgDashStyle', s); }}
+								>
+									{ZG_DASH_STYLE_NAMES[s]}
+								</button>
+							);
+						})}
 					</div>
-					<div className="rp-field">
-						<label htmlFor="gridRatio">宽高比</label>
-						<SchemaRange schemaKey="GridRatio" aria-valuetext={ratioLabel} display={ratioLabel} />
+				</div>
+				<SchemaRange schemaKey="ZgDashDensity" label="虚线密度" aria-valuetext={config.ZgDashDensity + '%'} display={config.ZgDashDensity + '%'} />
+				<div className="rp-field">
+					<label>线端样式</label>
+					<div className="rp-tpl">
+						{ZG_LINE_CAPS.map(function (c) {
+							return (
+								<button
+									type="button"
+									key={c}
+									className={config.ZgLineCap === c ? 'is-active' : ''}
+									aria-pressed={config.ZgLineCap === c}
+									onClick={function () { field('ZgLineCap', c); }}
+								>
+									{ZG_LINE_CAP_NAMES[c]}
+								</button>
+							);
+						})}
 					</div>
-					{/* 格型内部参数：只对相关格型显示 */}
-					{(config.ZgType === '3' || config.ZgType === '4') && (
-						<div className="rp-field">
-							<label htmlFor="zgInnerRatio">内框边距</label>
-							<SchemaRange schemaKey="ZgInnerRatio" aria-valuetext={innerRatioLabel} display={innerRatioLabel} />
-							<p className="rp-hint-note">回字内框的大小，数值越大框越小。</p>
-						</div>
-					)}
-					{config.ZgType === '5' && (
-						<div className="rp-field">
-							<label htmlFor="zgPinyinTop">上区高度</label>
-							<SchemaRange schemaKey="ZgPinyinTop" aria-valuetext={pinyinTopLabel} display={pinyinTopLabel} />
-							<p className="rp-hint-note">拼音区（四线三格）占整格的高度。</p>
-						</div>
-					)}
-					{config.ZgType === '7' && (
-						<div className="rp-field">
-							<label htmlFor="zgBaselinePos">基线位置</label>
-							<SchemaRange schemaKey="ZgBaselinePos" aria-valuetext={baselineLabel} display={baselineLabel} />
-							<p className="rp-hint-note">基线距格顶的距离，以上区域写字。</p>
-						</div>
-					)}
-					{config.ZgType === '9' && (
-						<div className="rp-field">
-							<label htmlFor="zgEngMid">中间区高度</label>
-							<SchemaRange schemaKey="ZgEngMid" aria-valuetext={engMidLabel} display={engMidLabel} />
-							<p className="rp-hint-note">字母主体高度（x-height），上下两区对称。</p>
-						</div>
-					)}
-					{(config.ZgType === '1' || config.ZgType === '2' || config.ZgType === '3' || config.ZgType === '4' || config.ZgType === '8') && (
-						<div className="rp-field rp-check">
-							<input
-								id="zgStartDot"
-								type="checkbox"
-								checked={config.ZgStartDot}
-								onChange={function (e) { field('ZgStartDot', e.target.checked); }}
-							/>
-							<label htmlFor="zgStartDot">起笔点标记</label>
-						</div>
-					)}
-					<div className="rp-field">
-						<button type="button" className="rp-reset-btn" onClick={resetGridAppearance}>恢复默认外观</button>
-					</div>
-				</Group>
-					<Group title="颜色">
-						<ZgColorField label="内部线" fieldKey="ZgLineColor" colorKey="line"
-							hint="预设色板套用整体配色，取色器可单独自定义。" />
-						<ZgColorField label="外框" fieldKey="ZgBorderColor" colorKey="border" />
-						<div className="rp-field">
-							<label htmlFor="zgOpacity">不透明度</label>
-							<SchemaRange schemaKey="ZgOpacity" aria-valuetext={config.ZgOpacity + '%'} display={config.ZgOpacity + '%'} />
-							<p className="rp-hint-note">调低可省墨，或让范字在格线上更突出。</p>
-						</div>
-					</Group>
-					<Group title="格线">
-						<div className="rp-field">
-							<label>外框样式</label>
-							<div className="rp-tpl">
-								{ZG_LINE_MODES.map(function (m) {
-									return (
-										<button
-											type="button"
-											key={m}
-											className={config.ZgLineMode === m ? 'is-active' : ''}
-											aria-pressed={config.ZgLineMode === m}
-											onClick={function () { field('ZgLineMode', m); }}
-										>
-											{ZG_LINE_MODE_NAMES[m]}
-										</button>
-									);
-								})}
-							</div>
-						</div>
-						<div className="rp-field">
-							<label>内部线样式</label>
-							<div className="rp-tpl">
-								{ZG_LINE_MODES.map(function (m) {
-									return (
-										<button
-											type="button"
-											key={m}
-											className={config.ZgInnerLineMode === m ? 'is-active' : ''}
-											aria-pressed={config.ZgInnerLineMode === m}
-											onClick={function () { field('ZgInnerLineMode', m); }}
-										>
-											{ZG_LINE_MODE_NAMES[m]}
-										</button>
-									);
-								})}
-							</div>
-							<p className="rp-hint-note">米字 / 田字的辅助线；拼音格上区末线为骨架实线，不受影响。</p>
-						</div>
-						<div className="rp-field">
-							<label htmlFor="zgLineScale">内部线粗细</label>
-							<SchemaRange schemaKey="ZgLineScale" aria-valuetext={lineScaleLabel} display={lineScaleLabel} />
-						</div>
-						<div className="rp-field">
-							<label htmlFor="zgBorderScale">外框粗细</label>
-							<SchemaRange schemaKey="ZgBorderScale" aria-valuetext={borderScaleLabel} display={borderScaleLabel} />
-							<p className="rp-hint-note">自动：拼音格与内部线同粗，其余为 2 倍。</p>
-						</div>
-						<div className="rp-field">
-							<label>虚线形态</label>
-							<div className="rp-tpl">
-								{ZG_DASH_STYLES.map(function (s) {
-									return (
-										<button
-											type="button"
-											key={s}
-											className={config.ZgDashStyle === s ? 'is-active' : ''}
-											aria-pressed={config.ZgDashStyle === s}
-											onClick={function () { field('ZgDashStyle', s); }}
-										>
-											{ZG_DASH_STYLE_NAMES[s]}
-										</button>
-									);
-								})}
-							</div>
-						</div>
-					<div className="rp-field">
-						<label htmlFor="zgDashDensity">虚线密度</label>
-						<SchemaRange schemaKey="ZgDashDensity" aria-valuetext={config.ZgDashDensity + '%'} display={config.ZgDashDensity + '%'} />
-					</div>
-					<div className="rp-field">
-						<label>线端样式</label>
-						<div className="rp-tpl">
-							{ZG_LINE_CAPS.map(function (c) {
-								return (
-									<button
-										type="button"
-										key={c}
-										className={config.ZgLineCap === c ? 'is-active' : ''}
-										aria-pressed={config.ZgLineCap === c}
-										onClick={function () { field('ZgLineCap', c); }}
-									>
-										{ZG_LINE_CAP_NAMES[c]}
-									</button>
-								);
-							})}
-						</div>
-					</div>
-					<div className="rp-field rp-check">
-						<input
-							id="zgCrisp"
-							type="checkbox"
-							checked={config.ZgCrisp}
-							onChange={function (e) { field('ZgCrisp', e.target.checked); }}
-						/>
-						<label htmlFor="zgCrisp">细线锐利</label>
-					</div>
-					{/* 副作用说明常驻：无论开关都应知道斜线代价 */}
-					<p className="rp-hint-note">关闭抗锯齿，横竖线更锐利；斜线可能出现锯齿感。</p>
-				</Group>
+				</div>
+				<div className="rp-field rp-check">
+					<input
+						id="zgCrisp"
+						type="checkbox"
+						checked={config.ZgCrisp}
+						onChange={function (e) { field('ZgCrisp', e.target.checked); }}
+					/>
+					<label htmlFor="zgCrisp">细线锐利</label>
+				</div>
+				{/* 副作用说明常驻：无论开关都应知道斜线代价 */}
+				<p className="rp-hint-note">关闭抗锯齿，横竖线更锐利；斜线可能出现锯齿感。</p>
+			</Group>
 		</>
 	);
 }

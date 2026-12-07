@@ -1,0 +1,57 @@
+@use '../styles/tokens' as t;
+
+/* 新 UI 层下拉菜单（.rp-ui 作用域内生效） */
+.rp-menu {
+	position: relative;
+	display: inline-block;
+
+	.rp-menu-trigger {
+		/* 复用 rp-btn 外观，仅追加展开指示 */
+		&::after {
+			content: '';
+			width: 0;
+			height: 0;
+			margin-left: t.$space-1;
+			border-left: 4px solid transparent;
+			border-right: 4px solid transparent;
+			border-top: 4px solid currentColor;
+		}
+	}
+
+	.rp-menu-pop {
+		position: absolute;
+		top: calc(100% + 4px);
+		right: 0;
+		z-index: t.$z-menu;
+		min-width: 168px;
+		padding: t.$space-1;
+		background: var(--sheet);
+		border: 1px solid var(--line);
+		border-radius: t.$radius;
+		box-shadow: var(--shadow);
+	}
+
+	.rp-menu-item {
+		display: block;
+		width: 100%;
+		padding: t.$space-2;
+		font-size: var(--fs-sm);
+		line-height: 1.4;
+		color: var(--ink);
+		background: none;
+		border: 0;
+		border-radius: t.$radius - 1px;
+		text-align: left;
+		cursor: pointer;
+
+		&:hover,
+		&:focus-visible {
+			background: var(--ui-subtle);
+			outline: none;
+		}
+
+		&.is-danger {
+			color: var(--cinnabar);
+		}
+	}
+}

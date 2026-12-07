@@ -7,7 +7,7 @@ import { useZgBackground } from './hooks/useZgBackground.js';
 import { pushToast, replaceHan, setContent } from './store.js';
 import { BigPreview } from './BigPreview.jsx';
 import { ZoomBar } from './ZoomBar.jsx';
-import { PreviewEmpty } from './PreviewEmpty.jsx';
+import { StartEmptyState } from './ui/StartEmptyState.jsx';
 import { SheetPage } from './SheetPage.jsx';
 
 /**
@@ -304,25 +304,18 @@ export function Preview({ pinyinReady, printRange }) {
 	/* 静态笔顺（B4）：按需加载版面内唯一字的字形数据（stroke-order.js 内部按字缓存）。
 	 * 关闭开关 / 内容变化时重算；加载失败的字不显示序号。 */
 	useEffect(function () {
-		if (config.Mode === 'control' || config.Mode === 'stroke' || !config.StrokeOrder) {
+		if (!config.StrokeOrder) {
 			setStrokeMarks({});
 			return undefined;
 		}
+		/* 笔顺只对汉字格有意义（含混排内容）：英文词行 / 数字 / 剪影格跳过 */
 		var chars = [];
 		var seen = {};
 		layout.pages.forEach(function (page) {
 			page.lines.forEach(function (line) {
-				if (line.eng) {
-					line.words.forEach(function (word) {
-						if (word.role === 'blank') return;
-						word.chars.forEach(function (ch) {
-							if (!seen[ch]) { seen[ch] = 1; chars.push(ch); }
-						});
-					});
-					return;
-				}
+				if (line.eng) return;
 				line.cells.forEach(function (c) {
-					if (c.role === 'blank' || !c.char) return;
+					if (c.role === 'blank' || c.kind !== 'han' || !c.char) return;
 					if (!seen[c.char]) { seen[c.char] = 1; chars.push(c.char); }
 				});
 			});
@@ -359,11 +352,6 @@ export function Preview({ pinyinReady, printRange }) {
 		setDraft(cell.char);
 	}
 
-	/* 空态引导：通知面板切到「内容」页并聚焦输入框（Panel 监听该事件） */
-	function goContent() {
-		window.dispatchEvent(new CustomEvent('zitie:go-content'));
-	}
-
 	function commitEdit(nextKey) {
 		var ed = editingRef.current;
 		if (!ed) return;
@@ -387,7 +375,8 @@ export function Preview({ pinyinReady, printRange }) {
 	function onDraftChange(e) {
 		var parts = ContentModel.splitChars(String(e.target.value));
 		var ch = parts.length ? parts[parts.length - 1] : '';
-		setDraft(ch && ContentModel.isRenderable(ch, config.Mode) ? ch : '');
+		/* 逐字编辑不再受全局 Mode 限制：任何可渲染字符都可替换到文本格 */
+		setDraft(ch && ContentModel.isMixedRenderable(ch) ? ch : '');
 	}
 
 	function onDraftKeyDown(e) {
@@ -402,13 +391,14 @@ export function Preview({ pinyinReady, printRange }) {
 	}
 
 	function onContentClick(e) {
-		/* 控笔 / 笔画：剪影格不可编辑单字 */
-		if (isControl || isStroke) return;
 		/* 编辑中的输入框：点击不冒泡成「重新打开编辑」，避免草稿被重置（P0-1） */
 		if (e.target && e.target.closest && e.target.closest('.hz-edit')) return;
 		var line = e.target && e.target.closest ? e.target.closest('.hz-line') : null;
 		if (!line || line.classList.contains('is-blank')) return;
 		var key = line.getAttribute('data-key');
+		var cell = findCell(key);
+		/* 控笔 / 笔画：剪影格不可编辑单字（按 cell.kind，混排中其余格照常） */
+		if (!cell || cell.kind === 'control' || cell.kind === 'stroke') return;
 		/* 双击的第二击：取消待定的单击编辑 */
 		if (clickTimer.current && timerKey.current === key) {
 			clearTimeout(clickTimer.current);
@@ -424,27 +414,28 @@ export function Preview({ pinyinReady, printRange }) {
 		clickTimer.current = setTimeout(function () {
 			clickTimer.current = null;
 			timerKey.current = null;
-			openEditor(findCell(key));
+			openEditor(cell);
 		}, 220);
 	}
 
 	function onContentDoubleClick(e) {
-		/* 控笔 / 笔画：剪影格不可放大预览 */
-		if (isControl || isStroke) return;
 		var line = e.target && e.target.closest ? e.target.closest('.hz-line') : null;
 		if (!line || line.classList.contains('is-blank')) return;
+		var dcell = findCell(line.getAttribute('data-key'));
+		/* 控笔 / 笔画：剪影格不可放大预览 */
+		if (!dcell || dcell.kind === 'control' || dcell.kind === 'stroke') return;
 		if (clickTimer.current) {
 			clearTimeout(clickTimer.current);
 			clickTimer.current = null;
 			timerKey.current = null;
 		}
-		setBigChar(line.getAttribute('data-char'));
+		setBigChar(dcell.char);
 	}
 
 	/* 字格键盘：Enter 编辑；Space 放大预览（T1.9 路径） */
 	function onCellKeyDown(e, cell) {
-		/* 控笔 / 笔画：剪影格不可编辑 */
-		if (isControl || isStroke) return;
+		/* 控笔 / 笔画：剪影格不可编辑（按 cell.kind，混排中其余格照常） */
+		if (!cell || cell.kind === 'control' || cell.kind === 'stroke') return;
 		if (editing && editing.key === cell.key) return; // 编辑中的 input 自行处理
 		if (e.key === 'Enter') {
 			e.preventDefault();
@@ -499,7 +490,7 @@ export function Preview({ pinyinReady, printRange }) {
 					onDoubleClick={onContentDoubleClick}
 				>
 					{charCount === 0 ? (
-						<PreviewEmpty onGoContent={goContent} />
+						<StartEmptyState />
 					) : layout.pages.map(function (page, pageIndex) {
 						return (
 							<SheetPage

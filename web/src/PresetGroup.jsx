@@ -16,11 +16,13 @@ import {
 	mergePresets
 } from './core/index.js';
 import FilePickButton from './FilePickButton';
-import { Group } from './Group.jsx';
+import { Group } from './ui/Group.jsx';
+import { Field } from './ui/Field.jsx';
 import { sharedClient } from './ipc/client.ts';
 import useBackendOnline from './useBackendOnline.js';
 import { useFocusTrap } from './hooks/useFocusTrap.js';
 import { downloadBlob } from './fileUtils.js';
+import { Button } from './ui/Button.jsx';
 
 export function PresetGroup() {
 	const online = useBackendOnline();
@@ -267,115 +269,115 @@ export function PresetGroup() {
 	var names = Object.keys(presets);
 
 	return (
-		<Group title="预设">
-			<div className="rp-field">
-				<label htmlFor="presetName">保存当前版式为预设</label>
+		<Group title="预设" variant="flat">
+			<Field label="保存当前版式为预设" htmlFor="presetName">
 				<div className="rp-row">
 					<input
 						id="presetName"
 						className="rp-input"
+						aria-label="保存当前版式为预设"
 						value={presetName}
 						placeholder="如：硬笔 / 软笔"
 						onChange={function (e) { setPresetName(e.target.value); }}
 					/>
-					<button type="button" className="rp-btn" onClick={onSavePreset}>保存</button>
+					<Button onClick={onSavePreset}>保存</Button>
 				</div>
-				{overwriteName && (
-					<div className="rp-confirm-bar" role="group" aria-label={'确认覆盖预设 ' + overwriteName}>
-						<span className="rp-confirm-text rp-docs-warn">已存在同名预设「{overwriteName}」，继续将覆盖其内容。</span>
-						<div className="rp-confirm-actions">
-							<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" onClick={function () { doSavePreset(overwriteName); }}>覆盖保存</button>
-							<button type="button" className="rp-btn rp-btn-sm" onClick={function () { setOverwriteName(null); }}>取消</button>
-						</div>
+			</Field>
+			{overwriteName && (
+				<div className="rp-confirm-bar" role="group" aria-label={'确认覆盖预设 ' + overwriteName}>
+					<span className="rp-confirm-text rp-docs-warn">已存在同名预设「{overwriteName}」，继续将覆盖其内容。</span>
+					<div className="rp-confirm-actions">
+						<Button onClick={function () { doSavePreset(overwriteName); }} variant="primary" size="sm">覆盖保存</Button>
+						<Button onClick={function () { setOverwriteName(null); }} size="sm">取消</Button>
 					</div>
-				)}
-				<div className="rp-actions">
-					<button type="button" className="rp-btn" onClick={onCopyPresetLink}>复制分享链接</button>
-					<button type="button" className="rp-btn" onClick={onExportPresetJson}>导出 JSON</button>
-					<button type="button" className="rp-btn" onClick={openPresetImport}>导入…</button>
 				</div>
-				<p className="rp-hint-note">分享只含版式字段（不含内容与字体）；同名预设在导入时跳过。</p>
-				{names.length > 0 && (
-					<ul className="rp-presets">
-						{names.map(function (name) {
-							return (
-								<li key={name} className={'rp-presets-item' + (renamingName === name ? ' is-renaming' : '')}>
-									<span className="rp-presets-name">{name}</span>
-									{renamingName === name ? (
-										<span className="rp-presets-rename">
-										<input
-											id={'preset-rename-' + name}
-											className="rp-input"
-											maxLength={30}
-											value={renameValue}
-											onChange={function (e) { setRenameValue(e.target.value); }}
-											onKeyDown={function (e) {
-												if (e.key === 'Enter') { e.preventDefault(); commitRename(name); }
-												else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
-											}}
-										/>
-											<button type="button" className="rp-btn" onClick={function () { commitRename(name); }}>确定</button>
-											<button type="button" className="rp-link" onClick={cancelRename}>取消</button>
-										</span>
-							) : deletingName === name ? (
-								<div className="rp-confirm-bar" role="group" aria-label={'确认删除预设 ' + name}>
-									<span className="rp-confirm-text rp-docs-warn">删除预设「{name}」后不可恢复。</span>
-									<div className="rp-confirm-actions">
-										<button type="button" className="rp-btn rp-btn-primary rp-btn-sm" onClick={function () { onDeletePreset(name); }}>确认删除</button>
-										<button type="button" className="rp-btn rp-btn-sm" onClick={function () { setDeletingName(null); }}>取消</button>
-									</div>
-								</div>
-							) : (
-								<span className="rp-presets-ops">
-									<button type="button" className="rp-link" onClick={function () { onLoadPreset(name); }}>加载</button>
-									<button type="button" className="rp-link" onClick={function () { startRename(name); }}>改名</button>
-									<button type="button" className="rp-link" onClick={function () { askDeletePreset(name); }}>删除</button>
-								</span>
-							)}
-								</li>
-							);
-						})}
-					</ul>
-				)}
-				{hint && <p className="rp-hint-note">{hint}</p>}
-				{presetImport && (function () {
-					var base = currentPresets();
-					var list = presetImport.parsed ? Object.keys(presetImport.parsed.presets) : [];
-					var same = list.filter(function (k) { return Object.prototype.hasOwnProperty.call(base, k); }).length;
-					return (
-					<div className="rp-scrim" onClick={closePresetImport}>
-						<div ref={presetModalRef} className="rp-modal rp-modal--wide" role="dialog" aria-modal="true" aria-label="导入预设" onClick={function (e) { e.stopPropagation(); }}>
-							<h3 className="rp-modal-title">导入预设</h3>
-							<textarea
-								id="presetImportText"
-								aria-label="预设分享链接或 JSON"
-								className="rp-input rp-presetio-text"
-								rows={4}
-									value={presetImport.text}
-									placeholder="粘贴 #p= 开头的预设链接，或 JSON 文本"
-									onChange={onPresetImportText}
-								/>
-								<div className="rp-actions">
-									<FilePickButton className="rp-btn" accept=".json,application/json" onChange={onPresetImportFile}>选择 JSON 文件…</FilePickButton>
-								</div>
-								{presetImport.error && <p className="rp-hint-note rp-docs-warn">{presetImport.error}</p>}
-								{presetImport.parsed && (
-									<p className="rp-hint-note">
-										识别到 {list.length} 个预设：{list.join('、')}
-										<br />
-										{same ? '其中 ' + same + ' 个与现有同名，将跳过。' : '均为新预设，将直接加入。'}
-									</p>
-								)}
-								<div className="rp-actions">
-									<button type="button" className="rp-btn rp-btn-primary" disabled={!presetImport.parsed} onClick={commitPresetImport}>导入</button>
-									<button type="button" className="rp-btn" onClick={closePresetImport}>取消</button>
+			)}
+			<div className="rp-actions">
+				<Button onClick={onCopyPresetLink}>复制分享链接</Button>
+				<Button onClick={onExportPresetJson}>导出 JSON</Button>
+				<Button onClick={openPresetImport}>导入…</Button>
+			</div>
+			<p className="rp-hint-note">分享只含版式字段（不含内容与字体）；同名预设在导入时跳过。</p>
+			{names.length > 0 && (
+				<ul className="rp-presets">
+					{names.map(function (name) {
+						return (
+							<li key={name} className={'rp-presets-item' + (renamingName === name ? ' is-renaming' : '')}>
+								<span className="rp-presets-name">{name}</span>
+								{renamingName === name ? (
+									<span className="rp-presets-rename">
+									<input
+										id={'preset-rename-' + name}
+										className="rp-input"
+										maxLength={30}
+										value={renameValue}
+										onChange={function (e) { setRenameValue(e.target.value); }}
+										onKeyDown={function (e) {
+											if (e.key === 'Enter') { e.preventDefault(); commitRename(name); }
+											else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
+										}}
+									/>
+										<Button onClick={function () { commitRename(name); }}>确定</Button>
+										<button type="button" className="rp-link" onClick={cancelRename}>取消</button>
+									</span>
+						) : deletingName === name ? (
+							<div className="rp-confirm-bar" role="group" aria-label={'确认删除预设 ' + name}>
+								<span className="rp-confirm-text rp-docs-warn">删除预设「{name}」后不可恢复。</span>
+								<div className="rp-confirm-actions">
+									<Button onClick={function () { onDeletePreset(name); }} variant="primary" size="sm">确认删除</Button>
+									<Button onClick={function () { setDeletingName(null); }} size="sm">取消</Button>
 								</div>
 							</div>
+						) : (
+							<span className="rp-presets-ops">
+								<button type="button" className="rp-link" onClick={function () { onLoadPreset(name); }}>加载</button>
+								<button type="button" className="rp-link" onClick={function () { startRename(name); }}>改名</button>
+								<button type="button" className="rp-link" onClick={function () { askDeletePreset(name); }}>删除</button>
+							</span>
+						)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+			{hint && <p className="rp-hint-note">{hint}</p>}
+			{presetImport && (function () {
+				var base = currentPresets();
+				var list = presetImport.parsed ? Object.keys(presetImport.parsed.presets) : [];
+				var same = list.filter(function (k) { return Object.prototype.hasOwnProperty.call(base, k); }).length;
+				return (
+				<div className="rp-scrim" onClick={closePresetImport}>
+					<div ref={presetModalRef} className="rp-modal rp-modal--wide" role="dialog" aria-modal="true" aria-label="导入预设" onClick={function (e) { e.stopPropagation(); }}>
+						<h3 className="rp-modal-title">导入预设</h3>
+						<textarea
+							id="presetImportText"
+							aria-label="预设分享链接或 JSON"
+							className="rp-input rp-presetio-text"
+							rows={4}
+								value={presetImport.text}
+								placeholder="粘贴 #p= 开头的预设链接，或 JSON 文本"
+								onChange={onPresetImportText}
+							/>
+							<div className="rp-actions">
+								<FilePickButton className="rp-btn" accept=".json,application/json" onChange={onPresetImportFile}>选择 JSON 文件…</FilePickButton>
+							</div>
+							{presetImport.error && <p className="rp-hint-note rp-docs-warn">{presetImport.error}</p>}
+							{presetImport.parsed && (
+								<p className="rp-hint-note">
+									识别到 {list.length} 个预设：{list.join('、')}
+									<br />
+									{same ? '其中 ' + same + ' 个与现有同名，将跳过。' : '均为新预设，将直接加入。'}
+								</p>
+							)}
+							<div className="rp-actions">
+								<Button disabled={!presetImport.parsed} onClick={commitPresetImport} variant="primary">导入</Button>
+								<Button onClick={closePresetImport}>取消</Button>
+							</div>
 						</div>
-					);
-				})()}
+					</div>
+				);
+			})()}
 
-			</div>
 		</Group>
 	);
 }

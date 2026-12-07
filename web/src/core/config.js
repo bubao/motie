@@ -187,13 +187,13 @@ export const DEFAULTS = {
 
 /* 排版模板（顺序即界面顺序） */
 export const TEMPLATES = [
-	{ key: 'normal', name: '正常' },
-	{ key: 'trace', name: '整页描红' },
+	{ key: 'normal', name: '范字临摹' },
+	{ key: 'trace', name: '逐字描红' },
 	{ key: 'trace3', name: '一字三描红' },
 	{ key: 'lead', name: '首字范字' },
-	{ key: 'repeat', name: '单元重复' },
+	{ key: 'repeat', name: '重复练习' },
 	{ key: 'rhythm', name: '节奏描红' },
-	{ key: 'blank', name: '空临格' }
+	{ key: 'blank', name: '纯临写' }
 ];
 /* 单元重复的单元粒度：char 单字 / word 词组（按空白分词，词不拆行） */
 export const REPEAT_UNITS = ['char', 'word'];
@@ -313,11 +313,11 @@ export const MODE_ZG = { hanzi: '3', stroke: '3', number: '7', pinyin: '5', engl
  */
 export const CONTENT_FORMS = [
 	{ key: 'lead', name: '首字范字', apply: { Mode: 'hanzi', ZgType: '3', Template: 'lead' } },
-	{ key: 'trace', name: '整页描红', apply: { Mode: 'hanzi', ZgType: '3', Template: 'trace' } },
+	{ key: 'trace', name: '逐字描红', apply: { Mode: 'hanzi', ZgType: '3', Template: 'trace' } },
 	{ key: 'rounds', name: '反复描红', apply: { Mode: 'hanzi', ZgType: '3', Template: 'normal', TraceRounds: 10 } },
 	{ key: 'rhythm', name: '节奏描红', apply: { Mode: 'hanzi', ZgType: '3', Template: 'rhythm', TraceModel: 1, TraceTrace: 3, TraceDecay: 0 } },
-	{ key: 'blank', name: '空临格', apply: { Mode: 'hanzi', ZgType: '3', Template: 'blank' } },
-	{ key: 'repeat', name: '单元重复', apply: { Mode: 'hanzi', ZgType: '3', Template: 'repeat', RepeatUnit: 'char', RepeatCount: 19 } },
+	{ key: 'blank', name: '纯临写', apply: { Mode: 'hanzi', ZgType: '3', Template: 'blank' } },
+	{ key: 'repeat', name: '重复练习', apply: { Mode: 'hanzi', ZgType: '3', Template: 'repeat', RepeatUnit: 'char', RepeatCount: 19 } },
 	{ key: 'repeat-word', name: '词组', apply: { Mode: 'hanzi', ZgType: '3', Template: 'repeat', RepeatUnit: 'word', RepeatCount: 8 } },
 	{ key: 'paragraph', name: '段落书写', apply: { Mode: 'hanzi', ZgType: '7', Template: 'normal', RowGap: 0.25, CharGap: 0 } },
 	{ key: 'stroke', name: '笔画入门', apply: { Mode: 'stroke', ZgType: '3', Template: 'lead' } },

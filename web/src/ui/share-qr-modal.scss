@@ -1,0 +1,52 @@
+/* 分享二维码浮层（M4 T4.3） */
+@use '../styles/tokens' as t;
+
+.rp-ui-qr-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: t.$z-modal;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(28, 26, 24, 0.48);
+}
+
+.rp-ui-qr {
+	width: min(320px, calc(100vw - 32px));
+	padding: t.$space-3;
+	background: var(--sheet);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	box-shadow: 0 12px 32px rgba(28, 26, 24, 0.24);
+	text-align: center;
+}
+
+.rp-ui-qr-title {
+	font-size: var(--fs-md);
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.rp-ui-qr-canvas {
+	display: block;
+	margin: t.$space-2 auto;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+
+.rp-ui-qr-note {
+	font-size: var(--fs-xs);
+	line-height: 1.5;
+	color: var(--ink-soft);
+}
+
+.rp-ui-qr-warn { color: var(--cinnabar-deep); }
+
+.rp-ui-qr-close {
+	margin-top: t.$space-2;
+	background: var(--cinnabar);
+	border-color: var(--cinnabar);
+	color: var(--on-accent);
+
+	&:hover { background: var(--cinnabar-deep); }
+}

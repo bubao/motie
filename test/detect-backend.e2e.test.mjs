@@ -62,14 +62,16 @@ function dump(port) {
 		'/usr/bin/chromium-browser'
 	].find(function (p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
 	if (!chrome) return Promise.resolve(null);
+	var profileDir = '/tmp/zitie-detect-e2e-' + process.pid;
 	return new Promise(function (resolve) {
 		execFile(chrome, [
 			'--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
-			'--user-data-dir=/tmp/zitie-detect-e2e-' + process.pid,
+			'--user-data-dir=' + profileDir,
 			'--virtual-time-budget=9000', '--dump-dom',
 			'http://127.0.0.1:' + port + '/index.html?nodetect=1'
 		], { encoding: 'utf8', timeout: 60000, maxBuffer: 32 * 1024 * 1024 },
 		function (err, stdout) {
+			try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (e) {}
 			if (err) {
 				failures.push('Chrome dump-dom 失败：' + (err.message || err));
 				resolve(null);
@@ -105,10 +107,10 @@ if (!chromeFound) {
 		serve(true, function (server) {
 			Promise.resolve(dump(server.address().port)).then(function (out) {
 				server.close(function () {
-					/* 注意：单文件产物内联了全部 JS，源码字面量 'rp-backend-chip' 必然出现；
+					/* 注意：单文件产物内联了全部 JS，源码字面量 'rp-ui-backend-chip' 必然出现；
 					 * 必须匹配渲染后的 DOM 属性 class="..." 才能证明节点真实存在 */
-					check('内核可达：产物渲染', out.indexOf('class="rp-panel') !== -1 || out.indexOf('class="rp-field') !== -1);
-					check('内核可达：顶栏无「本地模式」徽标', out.indexOf('class="rp-backend-chip"') === -1,
+					check('内核可达：产物渲染', out.indexOf('class="rp-ui-panel') !== -1 || out.indexOf('class="rp-field') !== -1);
+					check('内核可达：顶栏无「本地模式」徽标', out.indexOf('class="rp-ui-backend-chip"') === -1,
 						'dump-dom 仍含本地模式徽标节点');
 					resolve();
 				});
@@ -121,7 +123,7 @@ if (!chromeFound) {
 		serve(false, function (server) {
 			Promise.resolve(dump(server.address().port)).then(function (out) {
 				server.close(function () {
-					check('内核不可达：顶栏显示「本地模式」徽标', out.indexOf('class="rp-backend-chip"') !== -1,
+					check('内核不可达：顶栏显示「本地模式」徽标', out.indexOf('class="rp-ui-backend-chip"') !== -1,
 						'dump-dom 未含本地模式徽标节点（本地模式标注缺失）');
 					resolve();
 				});

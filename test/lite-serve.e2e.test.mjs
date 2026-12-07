@@ -89,14 +89,16 @@ function dump(port) {
 		'/usr/bin/chromium-browser'
 	].find(function (p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
 	if (!chrome) return Promise.resolve(null);
+	var profileDir = '/tmp/zitie-lite-e2e-' + process.pid;
 	return new Promise(function (resolve) {
 		execFile(chrome, [
 			'--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
-			'--user-data-dir=/tmp/zitie-lite-e2e-' + process.pid,
+			'--user-data-dir=' + profileDir,
 			'--virtual-time-budget=9000', '--dump-dom',
 			'http://127.0.0.1:' + port + '/lite/index.html'
 		], { encoding: 'utf8', timeout: 60000, maxBuffer: 32 * 1024 * 1024 },
 		function (err, stdout) {
+			try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (e) {}
 			if (err) {
 				failures.push('Chrome dump-dom 失败：' + (err.message || err));
 				resolve(null);

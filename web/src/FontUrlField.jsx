@@ -1,4 +1,5 @@
 import React from 'react';
+import { Button } from './ui/Button.jsx';
 
 /* 网络字体地址（FontManager）：URL 输入 + 应用 / 恢复默认 + 结果提示。 */
 export function FontUrlField({ value, hint, busy, onChange, onApply, onReset }) {
@@ -13,8 +14,8 @@ export function FontUrlField({ value, hint, busy, onChange, onApply, onReset }) 
 				onChange={function (e) { onChange(e.target.value); }}
 			/>
 			<div className="rp-actions">
-				<button type="button" className="rp-btn rp-btn-primary" disabled={busy} onClick={onApply}>应用字体</button>
-				<button type="button" className="rp-btn" onClick={onReset}>恢复默认</button>
+				<Button disabled={busy} onClick={onApply} variant="primary">应用字体</Button>
+				<Button onClick={onReset}>恢复默认</Button>
 			</div>
 			{hint && <p className="rp-hint-note">{hint}</p>}
 		</div>

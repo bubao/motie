@@ -64,6 +64,16 @@ describe('ipc/client：mock 持久化', function () {
 		expect(cfg.ZgType).toBe('2');
 	});
 
+	it('persist 不反向覆盖配置主键（保护用户最新编辑）', async function () {
+		const a = createClient(new MockTransport());
+		await a.writeFile({ path: '/workspace/x.txt', content: 'X', mod_time: '' }); /* 首次 persist：内存态 config 无 Content */
+		window.localStorage.setItem('zitie.config', JSON.stringify({ Theme: 'system', Content: '刚编辑的内容' }));
+		const docs = await a.listDocuments();
+		await a.renameDocument(docs[0].id, '改名'); /* 再次触发 persist */
+		const main = JSON.parse(window.localStorage.getItem('zitie.config') || '{}');
+		expect(main.Content).toBe('刚编辑的内容'); /* 不得被内存态旧值清空 */
+	});
+
 	it('兼容旧版本地键：zitie.config 中的配置被迁移读取', async function () {
 		window.localStorage.setItem('zitie.config', JSON.stringify({ Theme: 'light', Content: '旧内容' }));
 		const t = new MockTransport();

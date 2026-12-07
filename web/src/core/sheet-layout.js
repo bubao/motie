@@ -138,8 +138,9 @@ const compute = (options) => {
 					if (highlightFirst && index === 0 && item.char !== '') role = 'model';
 					/* 描红遍数：非首遍强制描红（空临格保持 blank） */
 					if (traceRounds > 1 && rowIndex % traceRounds !== 0 && item.char !== '') role = 'trace';
-					/* src：单元重复下重复副本携带源内容序号，供点击编辑定位回源字（与 replaceCharAt 编号一致） */
-					return { char: item.char, mark: item.mark || '', role, src: item.src };
+					/* src：单元重复下重复副本携带源内容序号，供点击编辑定位回源字（与 replaceCharAt 编号一致）；
+					 * kind：han / text / stroke / control / blank，屏幕与 PDF 按它选绘制分支 */
+					return { char: item.char, mark: item.mark || '', role, src: item.src, kind: item.kind || (item.char === '' ? 'blank' : 'text') };
 				})
 			};
 		});
@@ -151,7 +152,7 @@ const compute = (options) => {
 				rendered.push({ eng: true, words: [], cells: [] });
 			} else {
 				const blankLine = [];
-				for (let c = 0; c < base.cols; c++) blankLine.push({ char: '', mark: '', role: 'blank' });
+				for (let c = 0; c < base.cols; c++) blankLine.push({ char: '', mark: '', role: 'blank', kind: 'blank' });
 				rendered.push({ eng: false, words: [], cells: blankLine });
 			}
 		}

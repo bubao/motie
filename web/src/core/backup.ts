@@ -7,8 +7,13 @@
  * （见 ipc/client.ts MockTransport.persist）打包成一个带版本与校验的 JSON，
  * 导入采用**合并**语义（同名跳过、按路径去重），完成后由调用方刷新页面生效。
  *
+ * 配置块的唯一真源是 `zitie.config`（store.saveConfig 实时全量落盘）；快照键仅在 mock API
+ * 被触发时更新，其 config 可能陈旧或整体缺失，因此读取时以主键为准（见 readSnapshot）。
+ *
  * 桌面端（http 模式）数据在 Go 侧磁盘，不经此模块；UI 仅本地模式显示。
  */
+
+import { STORAGE_KEY } from './config.js';
 
 export const MOCK_STATE_KEY = 'zitie.mock.v1';
 export const BACKUP_KIND = 'zitie-backup';
@@ -60,14 +65,31 @@ export interface MergeResult {
 	nextDocId: number;
 }
 
+/** 读配置主键（zitie.config）：store.saveConfig 的全量配置，备份 / 合并的权威来源 */
+function readMainConfig(): Record<string, unknown> | null {
+	try {
+		const raw = window.localStorage.getItem(STORAGE_KEY);
+		if (!raw) return null;
+		const data = JSON.parse(raw);
+		if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+		return data as Record<string, unknown>;
+	} catch {
+		return null;
+	}
+}
+
 export function readSnapshot(): BackupSnapshot {
+	let snap: BackupSnapshot = {};
 	try {
 		const raw = window.localStorage.getItem(MOCK_STATE_KEY);
-		if (raw) return JSON.parse(raw) as BackupSnapshot;
+		if (raw) snap = JSON.parse(raw) as BackupSnapshot;
 	} catch {
 		/* localStorage 不可用 / 损坏：当作空快照 */
 	}
-	return {};
+	/* 主键优先：快照键只在 mock API 调用时 persist，config 可能停留在旧时刻甚至缺失 */
+	const main = readMainConfig();
+	if (main) return Object.assign({}, snap, { config: main });
+	return snap;
 }
 
 export function summarize(payload: BackupPayload): BackupSummary {
@@ -223,14 +245,17 @@ export function mergeBackup(payload: BackupPayload): MergeResult | null {
 	result.mergedRecent = mergedRecent.length;
 
 	try {
-		window.localStorage.setItem(MOCK_STATE_KEY, JSON.stringify({
+		const snapshot: BackupSnapshot = {
 			config: mergedConfig,
 			files: mergedFiles,
 			recent: mergedRecent,
 			documents: mergedDocs,
 			nextDocId: result.nextDocId,
 			presets: mergedPresets
-		} satisfies BackupSnapshot));
+		};
+		window.localStorage.setItem(MOCK_STATE_KEY, JSON.stringify(snapshot));
+		/* 同步配置主键：reload 后 store.loadConfig 读它，不同步则导入的设置类字段不生效 */
+		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedConfig));
 	} catch {
 		/* 存储不可用：导入未生效，返回 null 让 UI 提示失败 */
 		return null;

@@ -1,0 +1,90 @@
+/* 练习方式画廊（M3 T3.2）：四张主卡 + 同源角色缩略图。 */
+@use '../../styles/tokens' as t;
+
+.rp-ui-practice {
+	.rp-ui-practice-label {
+		display: block;
+		font-size: var(--fs-sm);
+		color: var(--ink-soft);
+		margin-bottom: t.$space-2;
+	}
+
+	/* 两列：面板列宽有限（约 239px），四列每卡不足 80px 会把描述挤出竖排 */
+	.rp-ui-practice-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: t.$space-2;
+	}
+
+	.rp-ui-practice-card {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: t.$space-1;
+		padding: t.$space-2;
+		background: var(--ui-subtle);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		cursor: pointer;
+		text-align: left;
+		transition: border-color .15s ease, background-color .15s ease;
+
+		&:hover { border-color: var(--ink-faint); }
+
+		&.is-active {
+			background: var(--ui-active-warm);
+			border-color: var(--cinnabar);
+		}
+	}
+
+	/* 纸张比例缩略图：两行 × N 格角色块，与预览 cellRole 同源 */
+	.rp-ui-practice-thumb {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 2px;
+		aspect-ratio: 4 / 3;
+		padding: t.$space-2;
+		background: var(--sheet);
+		border: 1px solid var(--line);
+		border-radius: 3px;
+	}
+
+	.rp-ui-practice-row {
+		display: grid;
+		gap: 2px;
+		flex: 1;
+	}
+
+	.rp-ui-practice-cell {
+		border-radius: 2px;
+
+		/* 范字：深色实心 */
+		&.model { background: var(--ink); }
+		/* 描红：同色低透明 */
+		&.trace { background: var(--ink); opacity: .28; }
+		/* 空临格：仅虚线框 */
+		&.blank {
+			border: 1px dashed var(--line);
+			background: transparent;
+		}
+	}
+
+	.rp-ui-practice-name {
+		font-size: var(--fs-md);
+		font-weight: 600;
+		color: var(--ink);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+}
+
+	.rp-ui-practice-desc {
+		font-size: var(--fs-xs);
+		line-height: 1.45;
+		color: var(--ink-soft);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}

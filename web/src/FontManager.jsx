@@ -14,11 +14,13 @@ import { FontStore, Font, loadLocalBuffer, sanitizeFontURL, FONT_WEIGHT_NUM, MAX
 import { sharedClient } from './ipc/client.ts';
 import { OpIcon } from './OpIcon.jsx';
 import { FontUrlField } from './FontUrlField.jsx';
+import { Field } from './ui/Field.jsx';
 import { FontCurrent } from './FontCurrent.jsx';
 import { FontPreviewInput } from './FontPreviewInput.jsx';
 import { SystemFontSelect } from './SystemFontSelect.jsx';
 import { LocalFontControls } from './LocalFontControls.jsx';
 import { LocalFontList } from './LocalFontList.jsx';
+import './font-manager.scss';
 
 function makeId() {
 	return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -425,8 +427,11 @@ export function FontManager() {
 	var sourceInfo = fontSourceInfo(config.FontSource, fonts);
 
 	return (
-		<section className="rp-group">
-			<h3 className="rp-group-title">字体管理</h3>
+		<section className="rp-ui rp-ui-font">
+			<header className="rp-ui-font-head">
+				<span className="rp-ui-font-title">字体</span>
+				<span className="rp-ui-font-sub">本地导入 / 网络地址 / 系统字体</span>
+			</header>
 
 			<FontCurrent
 				name={sourceInfo.name}
@@ -453,8 +458,7 @@ export function FontManager() {
 			)}
 
 			{ready || online ? (
-				<div className="rp-field">
-					<label>本地字体</label>
+				<Field label="本地字体">
 					<LocalFontControls
 						busy={busy}
 						importing={importing}
@@ -501,12 +505,9 @@ export function FontManager() {
 							onCancelDelete={function () { setDeletingId(null); }}
 						/>
 					)}
-				</div>
+				</Field>
 			) : (
-				<div className="rp-field">
-					<label>本地字体</label>
-					<p className="rp-hint-note">当前环境不支持本地字体存储，可使用网络字体或系统字体。</p>
-				</div>
+				<Field label="本地字体" hint="当前环境不支持本地字体存储，可使用网络字体或系统字体。" />
 			)}
 
 			<FontUrlField

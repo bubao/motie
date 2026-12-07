@@ -1,0 +1,49 @@
+@use '../styles/tokens' as t;
+@use '../styles/mixins' as m;
+
+/* 新 UI 层分段选择（.rp-ui 作用域内生效） */
+.rp-seg {
+	display: inline-flex;
+	padding: 2px;
+	background: var(--ui-subtle);
+	border: 1px solid var(--line);
+	border-radius: t.$radius;
+
+	/* 容器圆角会裁掉外描边，焦点环改内描边 */
+	.rp-seg-btn {
+		min-width: 56px;
+		height: 28px;
+		padding: 0 t.$space-2;
+		font-size: var(--fs-sm);
+		line-height: 1;
+		color: var(--ink-soft);
+		background: none;
+		border: 0;
+		border-radius: t.$radius - 1px;
+		cursor: pointer;
+		@include m.focus-ring(-2px);
+
+		&:hover:not(:disabled):not(.is-active) {
+			color: var(--ink);
+		}
+
+		/* 选中态 = 全 app 共识（ui-design-spec：暖底 + 朱砂字 + 半粗，不用实心填充） */
+		&.is-active {
+			color: var(--cinnabar);
+			background: var(--ui-active-warm);
+			font-weight: 600;
+		}
+
+		&:disabled {
+			opacity: .5;
+			cursor: not-allowed;
+		}
+	}
+
+	&--sm .rp-seg-btn {
+		min-width: 40px;
+		height: 24px;
+		padding: 0 t.$space-1;
+		font-size: var(--fs-xs);
+	}
+}

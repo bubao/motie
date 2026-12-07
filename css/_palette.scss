@@ -1,0 +1,37 @@
+/* 调色板唯一真源（编译期常量，M1 基建）。
+ * css/_theme.scss 把亮 / 暗两套绑定为运行时 CSS 变量；
+ * css/_print.scss 与纸面控件（.rp-page-tools）复用亮色常量，强制「无视主题呈亮色」。
+ * 组件样式只引用 var(--…)，不直接消费本文件；修改颜色值只改这里。 */
+
+/* 亮色（默认主题 / 打印 / 纸面） */
+$c-paper: #F5F2EA;
+$c-sheet: #FFFEF8;
+$c-ink: #23262B;
+$c-ink-soft: #666D78; /* 与 --paper 对比度 ≥4.5（WCAG AA，U1） */
+$c-ink-faint: #686D75;
+$c-line: #E3DCCB;
+$c-cinnabar: #B03A2C;
+$c-cinnabar-deep: #8E2C21;
+$c-ui-subtle: #F9FAFB; /* 标签 / 次要底 */
+$c-ui-active: #F7F7F8; /* 选中态底 */
+$c-ui-active-warm: #FDF3F2; /* 选中态暖底（模板 / 字体） */
+$c-star: #C9930A;
+$c-success: #2f9e63;
+$c-info: #6b7280;
+$c-white: #FFFFFF; /* 朱砂实底反白 / 打印纸背 */
+
+/* 深色（html[data-theme="dark"] 覆盖值） */
+$cd-paper: #16181C;
+$cd-sheet: #1F2227;
+$cd-ink: #E8E6E1;
+$cd-ink-soft: #A6ACB4;
+$cd-ink-faint: #9CA2AA;
+$cd-line: #2E3238;
+$cd-cinnabar: #D96A5B;
+$cd-cinnabar-deep: #B03A2C;
+$cd-ui-subtle: #262A30;
+$cd-ui-active: #2A2E34;
+$cd-ui-active-warm: #2E1F1D;
+$cd-star: #DBAC52;
+$cd-success: #46BE86;
+$cd-info: #9CA2AA;

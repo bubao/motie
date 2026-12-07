@@ -1,16 +1,19 @@
 /**
  * 窄屏布局不变量（node test/responsive.test.mjs · U2）。
- * 遮挡缺陷的根因是「遮罩与 rail / 顶栏在同一条层叠上下文里比层级」，
- * 这里把关键层级关系与断点一致性固化成断言，避免改样式时无声回归。
+ * 层级与断点的真源：web/src/ui/app-shell.scss（M8 把遮罩 / 缩放条层级从 styles/main.scss 收归外壳）
+ * + web/src/App.jsx 的 matchMedia。旧 Panel.jsx / 旧 rail 样式已删（M8），不再作为断言对象。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { appCss } from './lib/css-sources.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const css = readFileSync(join(root, 'web/src/styles.css'), 'utf8');
-const panelJsx = readFileSync(join(root, 'web/src/Panel.jsx'), 'utf8');
+const css = appCss();
+const appShell = readFileSync(join(root, 'web/src/ui/app-shell.scss'), 'utf8');
+const appJsx = readFileSync(join(root, 'web/src/App.jsx'), 'utf8');
+const tokensScss = readFileSync(join(root, 'web/src/styles/_tokens.scss'), 'utf8');
 
 function blockOf(text, selector) {
 	const start = text.indexOf(selector);
@@ -20,30 +23,41 @@ function blockOf(text, selector) {
 }
 
 function zIndexOf(block) {
-	const m = block.match(/z-index:\s*(\d+)/);
+	let m = block.match(/z-index:\s*(\d+)/);
+	if (m) return Number(m[1]);
+	/* A2 起层级一律引用 tokens（web/src/styles/_tokens.scss 为唯一真源），此处解析 token 取值 */
+	m = block.match(/z-index:\s*t\.(\$z-[\w-]+)/);
 	assert.ok(m, '规则缺少 z-index：' + block.slice(0, 60));
-	return Number(m[1]);
+	const tm = tokensScss.match(new RegExp('\\' + m[1] + '\\s*:\\s*(\\d+)'));
+	assert.ok(tm, 'token 未定义：' + m[1]);
+	return Number(tm[1]);
 }
 
-/* 窄屏媒体块整体取出 */
-const mediaStart = css.indexOf('@media (max-width: 720px) {');
-assert.ok(mediaStart >= 0, 'styles.css 缺少 720px 断点');
-const mediaEnd = css.indexOf('\n}', mediaStart);
-const media = css.slice(mediaStart, mediaEnd);
+/* 窄屏媒体块整体取出（外壳是真源） */
+const mediaStart = appShell.indexOf('@media (max-width: 720px) {');
+assert.ok(mediaStart >= 0, 'app-shell.scss 缺少 720px 断点');
+const mediaEnd = appShell.indexOf('\n}', mediaStart);
+const media = appShell.slice(mediaStart, mediaEnd);
 
 /* JS 侧 matchMedia 与 CSS 断点必须一致，否则出现「逻辑窄屏 / 视觉宽屏」错配 */
-assert.ok(panelJsx.includes("'(max-width: 720px)'"), 'Panel.jsx 的 matchMedia 断点与 styles.css 不一致');
+assert.ok(appJsx.includes("'(max-width: 720px)'"), 'App.jsx 的 matchMedia 断点与 app-shell.scss 不一致');
 
+/* 层级：遮罩压住预览区与缩放条，但不得盖住 rail / 顶栏 / 抽屉面板
+ * （否则抽屉打开后无法切分类、导出，或面板被自己的遮罩挡住） */
 const scrimZ = zIndexOf(blockOf(media, '.rp-panel-scrim'));
-const railZ = zIndexOf(blockOf(media, '.rp-rail'));
-const topbarZ = zIndexOf(blockOf(media, '.rp-topbar'));
+const shellZ = zIndexOf(blockOf(media, '.rp-shell'));
+const railZ = zIndexOf(blockOf(media, '.rp-ui-rail'));
+const topbarZ = zIndexOf(blockOf(media, '.rp-ui-topbar'));
+const panelZ = zIndexOf(blockOf(media, '.rp-ui-panel'));
 const zoomZ = zIndexOf(blockOf(media, '.rp-zoombar'));
 
+assert.ok(shellZ > scrimZ, `shell 层级(${shellZ})必须高于抽屉遮罩(${scrimZ})`);
 assert.ok(railZ > scrimZ, `rail 层级(${railZ})必须高于抽屉遮罩(${scrimZ})，否则打开后无法切分类`);
 assert.ok(topbarZ > scrimZ, `顶栏层级(${topbarZ})必须高于抽屉遮罩(${scrimZ})，否则打开后无法导出/打印`);
+assert.ok(panelZ > scrimZ, `面板层级(${panelZ})必须高于抽屉遮罩(${scrimZ})`);
 assert.ok(zoomZ < scrimZ, `缩放条层级(${zoomZ})应低于遮罩(${scrimZ})，避免浮在暗化层上`);
 
-console.log(`  遮罩 ${scrimZ} / rail ${railZ} / 顶栏 ${topbarZ} / 缩放条 ${zoomZ}`);
+console.log(`  遮罩 ${scrimZ} / shell ${shellZ} / rail ${railZ} / 顶栏 ${topbarZ} / 面板 ${panelZ} / 缩放条 ${zoomZ}`);
 console.log('窄屏布局不变量通过（层级关系 + 断点一致）');
 
 /* WebKit（macOS 壳）专属回归：示例卡片是 <button> + column flex，其 UA 样式会让子项
@@ -71,11 +85,11 @@ assert.ok(/overflow-wrap:\s*(break-word|anywhere)/.test(sampleName), '.rp-sample
 
 console.log('rail 折叠重排与示例名断词规则通过');
 
-/* 侧栏折叠语义：宽屏 shell.is-collapsed 收起 .rp-panel；窄屏抽屉模式下必须恢复显示 */
-assert.ok(/display:\s*none/.test(blockOf(css, '.rp-shell.is-collapsed .rp-panel')),
-	'.rp-shell.is-collapsed .rp-panel 必须 display:none（宽屏收起设置面板）');
-assert.ok(/\.rp-shell\.is-collapsed \.rp-panel\s*\{[^}]*display:\s*block/.test(media),
-	'窄屏媒体块内必须恢复 .rp-shell.is-collapsed .rp-panel 显示，否则抽屉打不开');
+/* 侧栏折叠语义：宽屏 shell.is-collapsed 收起 .rp-ui-panel；窄屏抽屉模式下必须恢复显示 */
+assert.ok(/display:\s*none/.test(blockOf(css, '.rp-shell.is-collapsed .rp-ui-panel')),
+	'.rp-shell.is-collapsed .rp-ui-panel 必须 display:none（宽屏收起设置面板）');
+assert.ok(/\.rp-shell\.is-collapsed \.rp-ui-panel\s*\{[^}]*display:\s*block/.test(media),
+	'窄屏媒体块内必须恢复 .rp-shell.is-collapsed .rp-ui-panel 显示，否则抽屉打不开');
 
 /* 示例卡片 WebKit 定宽：button 在 WebKit 下按内容定宽会撑出卡片，需显式 100% */
 for (var ws of ['.rp-sample-main {', '.rp-sample-name {', '.rp-sample-text {']) {
@@ -96,3 +110,38 @@ assert.ok(/server\s*:\s*\{[\s\S]*proxy\s*:\s*\{[\s\S]*\/api/.test(viteCfg),
 	'dev server 必须把 /api 代理到本机内核（同源，避免 CORS）');
 
 console.log('dev 同源代理与端口单一来源规则通过');
+
+/* 打印排除（CDP 实测回归）：外壳（shell / skip link）必须带 no-print。
+ * 丢失后浏览器打印会把侧栏 / 面板打进 PDF，且 shell 高度把字帖纸张推过 A4
+ * 可打印区、溢出成第二页（页码落在第 2 页底）；skip link 为 fixed，打印流位置不可控。 */
+assert.ok(/rp-shell no-print/.test(appJsx), '.rp-shell 必须带 no-print（打印 / PDF 只输出字帖纸张）');
+assert.ok(/rp-skip-link no-print/.test(appJsx), '.rp-skip-link 必须带 no-print（fixed 元素不进打印流）');
+
+console.log('打印外壳排除规则通过');
+
+/* D 走查修复回归（CDP 实测定位）：
+ * ① 抽屉遮罩必须跟随开合状态——基础 display:none，窄屏仅 .is-open 才显示。
+ *    旧实现窄屏无条件 display:block，未开抽屉也常驻暗化预览区。 */
+const scrimBase = blockOf(appShell, '.rp-panel-scrim {');
+assert.ok(/display:\s*none/.test(scrimBase), '.rp-panel-scrim 基础规则必须 display:none');
+const scrimMedia = blockOf(media, '.rp-panel-scrim.is-open');
+assert.ok(/display:\s*block/.test(scrimMedia), '窄屏遮罩只能在 .is-open 时 display:block');
+assert.ok(!/\.rp-panel-scrim\s*\{[^}]*display:\s*block/.test(media),
+	'窄屏媒体块内不得有无条件 display:block 的 .rp-panel-scrim（未开抽屉会暗化预览）');
+assert.ok(/rp-panel-scrim.*is-open/.test(appJsx) && /drawerOpen/.test(appJsx),
+	'App.jsx 遮罩需按 drawerOpen 状态拼接 is-open 类');
+
+console.log('抽屉遮罩状态化规则通过');
+
+/* ② 窄屏顶栏折行后高度交给内容：固定 56px 时次行操作溢出容器、压到纸张上（实测 scrollH 79 > 56） */
+const topbarMedia = blockOf(media, '.rp-ui-topbar');
+assert.ok(/height:\s*auto/.test(topbarMedia), '窄屏顶栏必须 height:auto（折行约 79px，固定 56px 会溢出）');
+
+console.log('窄屏顶栏折行高度规则通过');
+
+/* ③ 缩放条降层选择器必须带 .rp-ui 提权：main.scss 的基础 .rp-zoombar 在产物中晚于此文件，
+ *    同权重会被它覆盖回 25，导致缩放条浮在抽屉面板之上（实测 elementFromPoint 命中 rp-zoom-btn） */
+assert.ok(/\.rp-ui \.rp-zoombar\s*\{/.test(media),
+	'窄屏缩放条降层规则必须写作 .rp-ui .rp-zoombar（提权防 main.scss 覆盖）');
+
+console.log('窄屏缩放条降层提权规则通过');

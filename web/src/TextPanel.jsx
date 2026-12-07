@@ -9,7 +9,6 @@ import {
 	FONT_WEIGHTS,
 	FONT_WEIGHT_NAMES
 } from './core/index.js';
-import { Group } from './Group.jsx';
 import { SchemaRange, SchemaPercentRange } from './controls.jsx';
 
 const INK_NAMES = { cinnabar: '朱砂', ink: '墨色', ochre: '赭石' };
@@ -22,7 +21,7 @@ export function TextPanel() {
 		dispatch(setField({ key: key, value: value }));
 	}
 	return (
-		<Group title="文字">
+		<>
 			<div className="rp-field">
 				<label>颜色</label>
 				<div className="rp-swatches">
@@ -63,16 +62,10 @@ export function TextPanel() {
 						);
 					})}
 				</div>
-				<p className="rp-hint-note">自动 = 与范字同色；浓度由下方「描红浓度」决定。</p>
+				<p className="rp-hint-note">自动 = 与范字同色；颜色深浅由下方「描红强度」控制。</p>
 			</div>
-			<div className="rp-field">
-				<label htmlFor="traceRatio">描红浓度</label>
-				<SchemaRange schemaKey="TraceRatio" aria-valuetext={config.TraceRatio + '%'} display={config.TraceRatio + '%'} />
-			</div>
-			<div className="rp-field">
-				<label htmlFor="inkAlpha">深浅</label>
-				<SchemaPercentRange schemaKey="InkAlpha" aria-valuetext={Math.round(config.InkAlpha * 100) + '%'} />
-			</div>
+			<SchemaRange schemaKey="TraceRatio" label="描红强度" aria-valuetext={config.TraceRatio + '%'} display={config.TraceRatio + '%'} />
+			<SchemaPercentRange schemaKey="InkAlpha" label="深浅" aria-valuetext={Math.round(config.InkAlpha * 100) + '%'} />
 			<div className="rp-field">
 				<label>字体粗细</label>
 				<div className="rp-tpl">
@@ -91,23 +84,11 @@ export function TextPanel() {
 					})}
 				</div>
 			</div>
-			<div className="rp-field">
-				<label htmlFor="inkWidth">笔画粗细</label>
-				<SchemaRange schemaKey="InkWidth" aria-valuetext={'字号的 ' + (config.InkWidth / 10) + '%'} display={config.InkWidth === 0 ? '默认' : ('+' + config.InkWidth / 10 + '%')} />
-				<p className="rp-hint-note">字形描边加粗，取字号的 0–8%（与「字体粗细」叠加）。</p>
-			</div>
-			<div className="rp-field">
-				<label htmlFor="charScale">字体大小</label>
-				<SchemaPercentRange schemaKey="CharScale" aria-valuetext={Math.round(config.CharScale * 100) + '%'} />
-			</div>
-			<div className="rp-field">
-				<label htmlFor="charOffsetX">字体水平位置</label>
-				<SchemaPercentRange schemaKey="CharOffsetX" aria-valuetext={Math.round(config.CharOffsetX * 100) + '%'} />
-			</div>
-			<div className="rp-field">
-				<label htmlFor="charOffsetY">字体垂直位置</label>
-				<SchemaPercentRange schemaKey="CharOffsetY" aria-valuetext={Math.round(config.CharOffsetY * 100) + '%'} />
-			</div>
+			<SchemaRange schemaKey="InkWidth" label="笔画粗细" aria-valuetext={'字号的 ' + (config.InkWidth / 10) + '%'} display={config.InkWidth === 0 ? '默认' : ('+' + config.InkWidth / 10 + '%')}
+				hint="字形描边加粗，取字号的 0–8%（与「字体粗细」叠加）。" />
+			<SchemaPercentRange schemaKey="CharScale" label="字体大小" aria-valuetext={Math.round(config.CharScale * 100) + '%'} />
+			<SchemaPercentRange schemaKey="CharOffsetX" label="字体水平位置" aria-valuetext={Math.round(config.CharOffsetX * 100) + '%'} />
+			<SchemaPercentRange schemaKey="CharOffsetY" label="字体垂直位置" aria-valuetext={Math.round(config.CharOffsetY * 100) + '%'} />
 			<div className="rp-field rp-check">
 				<input
 					id="showPinyin"
@@ -155,6 +136,6 @@ export function TextPanel() {
 				/>
 				<label htmlFor="strokeOrder">静态笔顺（每格标 1..n 笔顺序号）</label>
 			</div>
-		</Group>
+		</>
 	);
 }

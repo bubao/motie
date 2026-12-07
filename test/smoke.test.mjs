@@ -6,8 +6,9 @@
 'use strict';
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 var ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,11 +105,110 @@ if (!chrome) {
 			'--virtual-time-budget=8000', '--dump-dom', 'file://' + htmlPath
 		], { encoding: 'utf8', timeout: 40000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 		check('headless 直开产物渲染出预览容器', out.indexOf('printContent') !== -1, 'dump-dom 未含 printContent');
-		check('headless 直开产物渲染出面板', out.indexOf('rp-panel') !== -1 || out.indexOf('rp-field') !== -1, 'dump-dom 未含面板标记');
+		check('headless 直开产物渲染出面板', out.indexOf('rp-ui-panel') !== -1 || out.indexOf('rp-field') !== -1, 'dump-dom 未含面板标记');
 	} catch (e) {
 		warnings.push('Chrome headless 冒烟执行失败：' + (e.message || e));
 		console.log('  warn Chrome 冒烟失败：' + (e.message || e));
 	}
+}
+
+/* 3. 首次启动健康（干净 profile = 零 localStorage）：CDP 采集错误通道。
+ * 断言「无未捕获异常、无 console.error」，log.error 仅允许 file:// 协议边界的已知项
+ * （内核探测失败自动落本地模式 / manifest CORS——PWA 仅 http(s) 注册；练字版的字体列表探测，
+ * 均非缺陷）。完整版与练字版单文件各跑一轮——后者即 Kindle 场景的等价入口。 */
+if (typeof WebSocket !== 'function' || typeof fetch !== 'function') {
+	warnings.push('当前 Node 无全局 WebSocket / fetch，跳过首启健康检查');
+	console.log('  skip 首启健康检查（运行时不支持 CDP 客户端）');
+} else if (!chrome) {
+	console.log('  skip 首启健康检查（未找到浏览器）');
+} else {
+	var KNOWN_FILE_SCOPED = [
+		{ re: /ERR_CONNECTION_REFUSED/, urlPart: '/api/config' }, /* 内核探测失败 → 自动本地模式 */
+		{ re: /manifest\.webmanifest/, urlPart: '' },                /* file:// origin=null 的 PWA manifest CORS */
+		/* 离线 vendor 构建（make app / build --vendor）在 file:// 直开时，本地 ESM 受同源策略拦截；
+		 * 桌面壳同源注入不经此路径，浏览器直开按「资源不可用」降级并提示，非缺陷 */
+		{ re: /pinyin-pro\.esm\.js/, urlPart: '' }
+	];
+	async function bootHealth(pagePath, label, extraKnown, renderExpr) {
+		var profileDir = path.join(os.tmpdir(), 'zitie-smoke-boot-' + process.pid + '-' + label);
+		try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (e) {}
+		var proc = spawn(chrome, [
+			'--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+			'--remote-debugging-port=0',
+			'--user-data-dir=' + profileDir, '--window-size=1440,900', 'about:blank'
+		], { stdio: ['ignore', 'ignore', 'pipe'] });
+		var events = [];
+		var req = 0;
+		var pending = new Map();
+		var wsUrl = '';
+		try {
+			for (var i = 0; i < 60 && !wsUrl; i++) {
+				try {
+					var portFile = path.join(profileDir, 'DevToolsActivePort');
+					if (fs.existsSync(portFile)) {
+						var portNum = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
+						var list = await (await fetch('http://127.0.0.1:' + portNum + '/json/list')).json();
+						var page = list.find(function (t) { return t.type === 'page'; });
+						if (page) wsUrl = page.webSocketDebuggerUrl;
+					}
+				} catch (e) {}
+				if (!wsUrl) await new Promise(function (r) { setTimeout(r, 250); });
+			}
+			var ws = new WebSocket(wsUrl);
+			await new Promise(function (res, rej) { ws.onopen = res; ws.onerror = rej; });
+			ws.onmessage = function (ev) {
+				var msg = JSON.parse(ev.data);
+				if (msg.id && pending.has(msg.id)) {
+					var p = pending.get(msg.id);
+					pending.delete(msg.id);
+					msg.error ? p.rej(new Error(JSON.stringify(msg.error))) : p.res(msg.result);
+				} else if (msg.method === 'Runtime.exceptionThrown') {
+					var d = msg.params.exceptionDetails || {};
+					events.push('exception: ' + ((d.exception && d.exception.description) || d.text || '').slice(0, 160));
+				} else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+					events.push('console.error: ' + (msg.params.args || []).map(function (a) { return a.value || a.description || ''; }).join(' ').slice(0, 160));
+				} else if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
+					events.push('log.error: ' + String(msg.params.entry.text || '').slice(0, 160) + ' @' + (msg.params.entry.url || ''));
+				}
+			};
+			function bsend(method, params) {
+				return new Promise(function (resolve, reject) {
+					var mid = ++req;
+					pending.set(mid, { res: resolve, rej: reject });
+					ws.send(JSON.stringify({ id: mid, method: method, params: params || {} }));
+				});
+			}
+			await bsend('Page.enable');
+			await bsend('Runtime.enable');
+			await bsend('Log.enable');
+			await bsend('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+			await bsend('Page.navigate', { url: 'file://' + pagePath });
+			await new Promise(function (r) { setTimeout(r, 3500); });
+			var known = KNOWN_FILE_SCOPED.concat(extraKnown);
+			var unexpected = events.filter(function (line) {
+				return !known.some(function (k) { return k.re.test(line) && line.indexOf(k.urlPart) !== -1; });
+			});
+			var fatal = events.filter(function (l) { return l.indexOf('exception:') === 0 || l.indexOf('console.error:') === 0; });
+			check('首启健康·' + label + '：零未捕获异常 / console.error', fatal.length === 0, fatal.slice(0, 3).join(' | '));
+			check('首启健康·' + label + '：log.error 均为 file:// 协议边界已知项', unexpected.length === 0, unexpected.slice(0, 3).join(' | '));
+			if (renderExpr) {
+				var rr = await bsend('Runtime.evaluate', { expression: renderExpr, returnByValue: true });
+				check('首启健康·' + label + '：渲染出字格', !!rr.result && rr.result.value === true,
+					JSON.stringify(rr.result && rr.result.value));
+			}
+			ws.close();
+		} catch (e) {
+			warnings.push('首启健康·' + label + ' 执行失败：' + (e.message || e));
+			console.log('  warn 首启健康·' + label + ' 失败：' + (e.message || e));
+		} finally {
+			try { proc.kill('SIGKILL'); } catch (e) {}
+			try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (e) {}
+		}
+	}
+	await bootHealth(htmlPath, '完整版', [], null);
+	await bootHealth(path.join(DIST, 'lite', 'index.html'), '练字版',
+		[{ re: /\/api\/fonts/, urlPart: '' }],          /* 字体列表探测在 file:// 下被 CORS 拦截，降级处理 */
+		'document.querySelectorAll(".cell").length > 0');
 }
 
 console.log('');

@@ -1,31 +1,42 @@
 /**
  * 主题对比度回归（node test/contrast.test.mjs · U1）。
- * 解析 css/main.css 的设计变量（亮色 :root / 暗色 html[data-theme=dark]），
- * 按 WCAG 2.x 相对亮度公式计算「文本色 vs 背景色」对比度，正文级要求 ≥4.5（AA）。
- * 变量调整时必须保持全表达标，避免无痕引入低对比。
+ * 解析 css/ 的 SCSS 设计变量（亮色 :root / 暗色 html[data-theme=dark]，经 lib/css-sources.mjs 按目录收集）；
+ * 颜色字面值真源在 css/_palette.scss，_theme 只做「常量 → CSS 变量」插值绑定，
+ * 此处把插值引用解析回 palette 常量后按 WCAG 2.x 相对亮度公式计算「文本色 vs 背景色」，
+ * 正文级要求 ≥4.5（AA）。变量调整时必须保持全表达标，避免无痕引入低对比。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { appCss, previewCss } from './lib/css-sources.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const css = readFileSync(join(root, 'css/main.css'), 'utf8');
-const appCss = readFileSync(join(root, 'web/src/styles.css'), 'utf8');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const css = previewCss();
+const appText = appCss();
 
-/* 提取某个选择器块内的 --name: #hex 变量 */
+/* palette 常量表（插值写法的解析依据） */
+const PAL = {};
+const palText = readFileSync(join(ROOT, 'css/_palette.scss'), 'utf8');
+for (const m of palText.matchAll(/\$([\w-]+)\s*:\s*(#[0-9a-fA-F]{3,6})/g)) PAL[m[1]] = m[2].toUpperCase();
+
+/* 提取某个选择器块内的 --name: <hex | #{pal.$xxx}> 变量 */
 function varsOf(selector) {
-	const start = css.indexOf(selector);
+	const start = css.indexOf(selector + ' {');
 	assert.ok(start >= 0, '未找到选择器 ' + selector);
 	let end = css.indexOf('\n}', start);
 	if (end < 0) end = css.length;
 	const block = css.slice(start, end);
 	const out = {};
-	for (const m of block.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{6})/g)) out[m[1]] = m[2].toUpperCase();
+	for (const m of block.matchAll(/(--[\w-]+)\s*:\s*(?:#\{pal\.(\$\S+?)\}|(#[0-9a-fA-F]{6}))\s*[;!]/g)) {
+		const val = m[3] ? m[3] : PAL[m[2].replace('$', '')];
+		assert.ok(val, selector + ' 内插值无法解析：' + m[0]);
+		out[m[1]] = val.toUpperCase();
+	}
 	return out;
 }
 
-const light = varsOf(':root {');
+const light = varsOf(':root');
 const dark = varsOf('html[data-theme="dark"]');
 
 function luminance(hex) {
@@ -86,8 +97,8 @@ for (const [themeName, vars] of [['light', light], ['dark', dark]]) {
 	}
 	/* 主按钮：白字压在实际生效的按钮底色上（暗色另有覆盖规则） */
 	const btnBg = themeName === 'dark'
-		? bgOf(css, 'html[data-theme="dark"] .rp-btn-primary', dark)
-		: bgOf(appCss, '.rp-btn-primary {', light);
+		? bgOf(css, 'html[data-theme="dark"] .rp-btn--primary', dark)
+		: bgOf(appText, '.rp-btn--primary {', light);
 	const btn = ratio('#FFFFFF', btnBg);
 	if (btn < 4.5) failed++;
 	console.log(`  ${btn >= 4.5 ? 'ok  ' : 'FAIL'} ${themeName.padEnd(5)} #FFFFFF      on ${btnBg}        ${btn.toFixed(2)}`);
@@ -102,7 +113,7 @@ console.log('对比度检查通过（明 / 暗两套主题，正文与按钮均 
  * 一旦 dark 定义被后加载（如构建产物顺序变化）打印就会输出深色纸张；
  * !important 使打印覆盖恒胜（2026-12-03 修复，Chrome 实测对照验证）。 */
 const printStart = css.indexOf('@media print');
-assert.ok(printStart >= 0, 'main.css 缺少 @media print');
+assert.ok(printStart >= 0, 'css/ 缺少 @media print');
 const printBlock = css.slice(printStart);
 const overrideStart = printBlock.indexOf('html[data-theme] {');
 assert.ok(overrideStart >= 0, '@media print 内缺少 html[data-theme] 变量覆盖块');

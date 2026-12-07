@@ -220,7 +220,7 @@ function idxOf(seq, pred, from) {
 			seq.filter(function (s) { return s.error; }).map(function (s) { return s.error; }).join('; '));
 
 		var isSkip = function (s) { return s.cls === 'rp-skip-link'; };
-		var isRailContent = function (s) { return s.cls === 'rp-rail-item'; };
+		var isRailContent = function (s) { return s.cls === 'rp-ui-rail-item'; };
 		var isFirstTab = function (s) { return s.id === 'zitie-tab-hanzi'; };
 		var isCell = function (s) { return s.cls === 'hz-line'; };
 		var isZoom = function (s) { return s.cls === 'rp-zoom-btn' || s.cls === 'rp-zoom-pct' || s.cls === 'rp-zoom-fit'; };

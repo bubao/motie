@@ -3,7 +3,7 @@
  * - inject(url)：只做 url 注入（兼容旧调用）；
  * - use(source)：统一入口，按来源注入（完整版用，配置真源在 Redux）；
  * - clear()：恢复系统默认（管理器「停用」与失败回退）。
- * 屏幕（css/main.css）与 PDF（core/pdf.js 读 body.custom-font）同步生效。
+ * 屏幕（css/ SCSS 注入的 @font-face）与 PDF（core/pdf.js 读 body.custom-font）同步生效。
  * 依赖 config 的 sanitizeFontURL / guessFontFormat 与 font-store 的 FontStore。
  */
 import { sanitizeFontURL, guessFontFormat, FONT_WEIGHT_NUM } from './config.js';
