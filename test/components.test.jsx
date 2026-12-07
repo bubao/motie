@@ -2913,12 +2913,22 @@ describe('待重启状态持久化（设置 · 更新）', function () {
 		}));
 	}
 
+	/* 待重启卡片的显示条件依赖「记录版本 ≠ 当前版本」，当前版本随发版变化；
+	 * 用例用相对构造的假版本，避免把某个具体版本号写死。 */
+	function bump(v) {
+		var p = v.split('.');
+		p[2] = String(Number(p[2]) + 1);
+		return p.join('.');
+	}
+	var NEWER = bump(__ZITIE_VERSION__);
+	var NEWEST = bump(NEWER);
+
 	it('重开设置仍显示待重启卡片，可再次触发重启并清除记录', async function () {
 		act(function () { store.dispatch(setBackendMode('http')); });
 		try {
-			seedPending('0.0.7', Date.now(), true);
+			seedPending(NEWER, Date.now(), true);
 			openUpdatePage();
-			expect(document.body.textContent).toContain('已安装 v0.0.7，重启后生效');
+			expect(document.body.textContent).toContain('已安装 v' + NEWER + '，重启后生效');
 			expect(screen.getByRole('button', { name: '立即重启' })).toBeTruthy();
 			var restartSpy = vi.spyOn(sharedClient(), 'restartUpdate').mockResolvedValue(undefined);
 			fireEvent.click(screen.getByRole('button', { name: '立即重启' }));
@@ -2945,9 +2955,9 @@ describe('待重启状态持久化（设置 · 更新）', function () {
 	it('超过 2 小时 TTL：不显示并清除', function () {
 		act(function () { store.dispatch(setBackendMode('http')); });
 		try {
-			seedPending('0.0.7', Date.now() - (2 * 60 * 60 * 1000 + 1000), true);
+			seedPending(NEWER, Date.now() - (2 * 60 * 60 * 1000 + 1000), true);
 			openUpdatePage();
-			expect(document.body.textContent).not.toContain('已安装 v0.0.7');
+			expect(document.body.textContent).not.toContain('已安装 v' + NEWER);
 			expect(screen.queryByRole('button', { name: '立即重启' })).toBeNull();
 			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).toBe(null);
 		} finally {
@@ -2958,17 +2968,17 @@ describe('待重启状态持久化（设置 · 更新）', function () {
 	it('检查到更新的版本：旧待重启记录作废', async function () {
 		act(function () { store.dispatch(setBackendMode('http')); });
 		try {
-			seedPending('0.0.7', Date.now(), true);
+			seedPending(NEWER, Date.now(), true);
 			vi.spyOn(sharedClient(), 'checkUpdate').mockResolvedValue({
-				current: '0.0.6', latest: '0.0.8', newer: true,
+				current: __ZITIE_VERSION__, latest: NEWEST, newer: true,
 				assets: { binaryUrl: 'https://example.com/motie.zip' }
 			});
 			openUpdatePage();
 			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
 			await waitFor(function () {
-				expect(document.body.textContent).toContain('发现新版本 v0.0.8');
+				expect(document.body.textContent).toContain('发现新版本 v' + NEWEST);
 			});
-			expect(document.body.textContent).not.toContain('已安装 v0.0.7');
+			expect(document.body.textContent).not.toContain('已安装 v' + NEWER);
 			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).toBe(null);
 		} finally {
 			act(function () { store.dispatch(setBackendMode('mock')); });
@@ -2978,17 +2988,17 @@ describe('待重启状态持久化（设置 · 更新）', function () {
 	it('检查结果与待重启版本一致：卡片保留且继续提供重启入口', async function () {
 		act(function () { store.dispatch(setBackendMode('http')); });
 		try {
-			seedPending('0.0.7', Date.now(), true);
+			seedPending(NEWER, Date.now(), true);
 			vi.spyOn(sharedClient(), 'checkUpdate').mockResolvedValue({
-				current: '0.0.6', latest: '0.0.7', newer: true,
+				current: __ZITIE_VERSION__, latest: NEWER, newer: true,
 				assets: { binaryUrl: 'https://example.com/motie.zip' }
 			});
 			openUpdatePage();
 			fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
 			await waitFor(function () {
-				expect(document.body.textContent).toContain('发现新版本 v0.0.7');
+				expect(document.body.textContent).toContain('发现新版本 v' + NEWER);
 			});
-			expect(document.body.textContent).toContain('已安装 v0.0.7，重启后生效');
+			expect(document.body.textContent).toContain('已安装 v' + NEWER + '，重启后生效');
 			expect(window.localStorage.getItem(PENDING_RESTART_KEY)).not.toBe(null);
 		} finally {
 			act(function () { store.dispatch(setBackendMode('mock')); });
